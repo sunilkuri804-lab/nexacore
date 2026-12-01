@@ -18,12 +18,22 @@ jobs:
 
           bot = os.environ["BOT_TOKEN"].strip()
           chat = os.environ["CHANNEL_ID"].strip()
-          token = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
-          chain = "solana"
+          hdr = {"User-Agent": "Mozilla/5.0"}
+
+          fallback_tokens = (
+              ("DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "solana"),
+              ("EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm", "solana"),
+              ("7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr", "solana"),
+              ("MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5", "solana"),
+              ("ukHH6c7mMyiWCf1b9pnWe25TSpkDDt3H5pQZgZ74J82", "solana"),
+              ("0x6982508145454Ce325dDbE47a25d4ec3d2311933", "ethereum"),
+              ("0x532f27101965dd16442E59d40670FaF5eB142E44", "base")
+          )
+          token, chain = random.choice(fallback_tokens)
 
           try:
-              req = urllib.request.urlopen("https://api." + "://dexscreener.com", timeout=10)
-              boosts = json.loads(req.read().decode())
+              r1 = urllib.request.Request("https://api." + "://dexscreener.com", headers=hdr)
+              boosts = json.loads(urllib.request.urlopen(r1, timeout=10).read().decode())
               if isinstance(boosts, list) and len(boosts) > 0:
                   picked = random.choice(boosts)
                   token = picked.get("tokenAddress", token)
@@ -31,17 +41,17 @@ jobs:
           except Exception:
               pass
 
-          name, sym, liq, fdv = "Trending Gem", "GEM", "85000", "420000"
+          name, sym, liq, fdv = "Solana Token", "SOL", "0", "0"
           try:
-              req2 = urllib.request.urlopen("https://api." + "://dexscreener.com" + token, timeout=10)
-              pdata = json.loads(req2.read().decode())
+              r2 = urllib.request.Request("https://api." + "://dexscreener.com" + token, headers=hdr)
+              pdata = json.loads(urllib.request.urlopen(r2, timeout=10).read().decode())
               pairs = pdata.get("pairs") or ()
               p = next(iter(pairs), None)
               if isinstance(p, dict):
                   name = p.get("baseToken", {}).get("name", name)
                   sym = p.get("baseToken", {}).get("symbol", sym)
-                  liq = str(int(float(p.get("liquidity", {}).get("usd", 0))))
-                  fdv = str(int(float(p.get("fdv", 0))))
+                  liq = f"{int(float(p.get(\"liquidity\", {}).get(\"usd\", 0))):,}"
+                  fdv = f"{int(float(p.get(\"fdv\", 0))):,}"
           except Exception:
               pass
 
