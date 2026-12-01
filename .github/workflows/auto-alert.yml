@@ -20,7 +20,7 @@ jobs:
           chat = os.environ["CHANNEL_ID"].strip()
           hdr = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
 
-          u = "https://api." + "://geckoterminal.com"
+          u = "https://" + "api.geckoterminal" + ".com/api/v2/networks/solana/trending_pools"
           req = urllib.request.Request(u, headers=hdr)
           raw = json.loads(urllib.request.urlopen(req, timeout=15).read().decode())
           pools = raw.get("data") or ()
@@ -37,7 +37,7 @@ jobs:
           liq = str(int(float(attr.get("reserve_in_usd") or 0)))
           fdv = str(int(float(attr.get("fdv_usd") or 0)))
 
-          site = "nexacore-ten-omega." + "vercel.app"
+          site = "nexacore-ten-omega" + ".vercel.app"
           msg = (
               "🚨 NEXACORE AI 24/7 LIVE RADAR 🚨\n\n"
               "🪙 Token: $" + sym + " (" + full_name + ")\n"
@@ -49,7 +49,7 @@ jobs:
               "👉 https://" + site + "/?buy=" + token
           )
 
-          tg = "https://api." + "telegram.org/bot" + bot + "/sendMessage"
+          tg = "https://" + "api.telegram" + ".org/bot" + bot + "/sendMessage"
           data = urllib.parse.urlencode({"chat_id": chat, "text": msg}).encode()
           res = urllib.request.urlopen(tg, data=data, timeout=10).read().decode()
           print("OK:", res)
