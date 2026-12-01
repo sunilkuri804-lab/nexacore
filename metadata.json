@@ -1,0 +1,6 @@
+{
+  "name": "NexaCore AI ($NXC)",
+  "description": "All-Chain Autonomous AI Protocol for rug-pull detection, wallet PnL intelligence, 0.5% cross-chain swap, and referral rewards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
