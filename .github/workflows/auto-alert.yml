@@ -1,0 +1,33 @@
+name: NexaCore 24/7 Auto-Alert Bot
+on:
+  schedule:
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+jobs:
+  send-alert:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch Trending Token & Post to Telegram
+        env:
+          BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          CHANNEL_ID: ${{ secrets.TG_CHANNEL_ID }}
+        run: |
+          DATA=$(curl -s "https://dexscreener.com")
+          TOKEN_ADDR=$(echo "$DATA" | jq -r '.[0].tokenAddress // empty')
+          CHAIN=$(echo "$DATA" | jq -r '.[0].chainId // "solana"')
+          
+          if [ -n "$TOKEN_ADDR" ]; then
+            PAIR_DATA=$(curl -s "https://dexscreener.com")
+            NAME=$(echo "$PAIR_DATA" | jq -r '.pairs[0].baseToken.name // "Trending Token"')
+            SYMBOL=$(echo "$PAIR_DATA" | jq -r '.pairs[0].baseToken.symbol // "GEM"')
+            LIQ=$(echo "$PAIR_DATA" | jq -r '.pairs[0].liquidity.usd // 0')
+            FDV=$(echo "$PAIR_DATA" | jq -r '.pairs[0].fdv // 0')
+            
+            MSG="🚨 *NEXACORE AI 24/7 LIVE RADAR* 🚨%0A%0A🪙 *Token:* $NAME (\$$SYMBOL)%0A⛓️ *Chain:* $CHAIN%0A💧 *Liquidity:* \$$LIQ%0A📊 *Market Cap:* \$$FDV%0A%0A⚡ *Check 0-100 Safety Score & 1-Click Safe Buy:*%0A👉 https://vercel.app"
+            
+            curl -s -X POST "https://telegram.org" \
+              -d "chat_id=$CHANNEL_ID" \
+              -d "text=$MSG" \
+              -d "parse_mode=Markdown"
+          fi
