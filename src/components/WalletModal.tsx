@@ -27,6 +27,7 @@ interface WalletModalProps {
   onConnectDemo: (provider: WalletProviderType, vipMode: boolean) => void;
   onToggleVip: () => void;
   onDisconnect: () => void;
+  onSwapNxc?: () => void;
 }
 
 export default function WalletModal({
@@ -37,6 +38,7 @@ export default function WalletModal({
   onConnectDemo,
   onToggleVip,
   onDisconnect,
+  onSwapNxc,
 }: WalletModalProps) {
   const [connectError, setConnectError] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
@@ -104,14 +106,26 @@ export default function WalletModal({
         </div>
 
         {/* Real $NXC Contract Verification Box */}
-        <div className="mt-4 rounded-lg border border-cyan-500/30 bg-[#070D17] px-3.5 py-2.5 text-xs">
+        <div className="mt-4 rounded-lg border border-cyan-500/30 bg-[#070D17] px-3.5 py-2.5 text-xs space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-slate-400">VIP Token Contract Check</span>
-            <span className="font-mono font-semibold text-cyan-300">On-Chain Gate</span>
+            <span className="text-slate-400">VIP Token Contract (10,000+ $NXC)</span>
+            <span className="font-mono font-semibold text-cyan-300">Auto-Trader Pro Gate</span>
           </div>
-          <div className="mt-1 font-mono text-[11px] text-slate-200 break-all">
+          <div className="font-mono text-[11px] text-slate-200 break-all">
             NXC_TOKEN_ADDRESS = &quot;{NXC_TOKEN_ADDRESS}&quot;
           </div>
+          {onSwapNxc && (
+            <button
+              type="button"
+              onClick={() => {
+                onSwapNxc();
+                onClose();
+              }}
+              className="w-full rounded-md border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25 transition-colors cursor-pointer"
+            >
+              ⚡ Buy / Swap 10,000 $NXC Now (0.5% Fee) →
+            </button>
+          )}
         </div>
 
         {connectError && (

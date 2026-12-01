@@ -28,6 +28,8 @@ interface ScamShieldTabProps {
   errorMsg: string | null;
   language: Language;
   onToggleLanguage: (lang: Language) => void;
+  onQuickSwapToken: (report: TokenSecurityReport) => void;
+  onOpenVipSwapModal: () => void;
 }
 
 const CHAINS: { id: ChainId; label: string }[] = [
@@ -49,6 +51,8 @@ export default function ScamShieldTab({
   errorMsg,
   language,
   onToggleLanguage,
+  onQuickSwapToken,
+  onOpenVipSwapModal,
 }: ScamShieldTabProps) {
   const [demoIndex, setDemoIndex] = useState(0);
   const [copiedCard, setCopiedCard] = useState(false);
@@ -507,6 +511,40 @@ export default function ScamShieldTab({
                 </div>
               </div>
             </div>
+
+            {/* Direct Instant Swap / Buy Action Bar inside Scan Report */}
+            <div
+              className={`mt-6 flex flex-col gap-4 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
+                report.safetyScore >= 60
+                  ? 'border-emerald-400/50 bg-emerald-950/20 shadow-[0_0_28px_rgba(16,185,129,0.16)]'
+                  : 'border-amber-500/40 bg-amber-950/15'
+              }`}
+            >
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-mono font-bold">
+                  <span className={report.safetyScore >= 60 ? 'text-emerald-300' : 'text-amber-300'}>
+                    {report.safetyScore >= 60
+                      ? `✅ SAFETY VERIFIED (${report.safetyScore}/100) · READY FOR INSTANT TRADE`
+                      : `⚠️ CAUTION (${report.safetyScore}/100) · VERIFY RISK BEFORE SWAPPING`}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-300">
+                  Contract <span className="font-mono text-cyan-300">{shortenAddress(report.address, 8, 6)}</span> ({report.chainId}) · Pre-fills directly in 0.5% All-Chain Swap.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onQuickSwapToken(report)}
+                className={`inline-flex items-center justify-center gap-2 rounded-lg px-5 py-3 text-sm font-extrabold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  report.safetyScore >= 60
+                    ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 shadow-[0_0_26px_rgba(16,185,129,0.45)] hover:brightness-110'
+                    : 'border border-amber-400/60 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
+                }`}
+              >
+                ⚡ Instant Swap / Buy {report.symbol} (0.5% Fee)
+              </button>
+            </div>
           </div>
 
           {/* 1-Click Viral AI Security Report Card */}
@@ -573,6 +611,25 @@ export default function ScamShieldTab({
               </div>
             </div>
           </div>
+
+          {/* Auto-Trader Conversion Banner Below Scan Report */}
+          <button
+            type="button"
+            onClick={onOpenVipSwapModal}
+            className="w-full rounded-xl border border-cyan-500/35 bg-[#091321] px-5 py-4 text-left transition-all hover:border-emerald-400/60 hover:bg-[#0C1A2B] shadow-[0_0_25px_rgba(6,182,212,0.08)] cursor-pointer group"
+          >
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm sm:text-base font-semibold text-slate-100 group-hover:text-white leading-snug">
+                🤖 Want AI to auto-buy 90+ safe gems &amp; auto-sell at +20% profit while you sleep?{' '}
+                <span className="text-emerald-400 font-bold">
+                  Hold 10,000 $NXC to unlock 24/7 AI Auto-Trader →
+                </span>
+              </p>
+              <span className="inline-flex items-center rounded-md border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 font-mono text-xs font-bold text-emerald-300 shrink-0 self-start sm:self-center">
+                Unlock VIP Pro
+              </span>
+            </div>
+          </button>
         </div>
       )}
     </div>

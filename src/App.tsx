@@ -8,7 +8,7 @@ import ScamShieldTab from './components/ScamShieldTab';
 import TopNav from './components/TopNav';
 import WalletModal from './components/WalletModal';
 import WalletPnlTab from './components/WalletPnlTab';
-import { NXC_TOKEN_ADDRESS } from './data/nexacoreData';
+import { NXC_TOKEN_ADDRESS, SWAP_TARGETS, SwapTargetConfig } from './data/nexacoreData';
 import {
   AutoTradeConfig,
   ChainId,
@@ -27,6 +27,7 @@ export default function App() {
   const [wallet, setWallet] = useState<ConnectedWallet | null>(null);
   const [isWalletModalOpen, setIsWalletModalOpen] = useState(false);
   const [feeApprovedOnChain, setFeeApprovedOnChain] = useState(false);
+  const [prefillSwapToken, setPrefillSwapToken] = useState<SwapTargetConfig | null>(null);
 
   // Tab 1: Scam Shield state
   const [tokenAddressInput, setTokenAddressInput] = useState('');
@@ -129,6 +130,37 @@ export default function App() {
 
   const handleToggleAutoTradeMaster = () => {
     setAutoTradeConfig((prev) => ({ ...prev, enabled: !prev.enabled }));
+  };
+
+  const mapChainToLifiId = (chainName: string): number => {
+    const lower = chainName.toLowerCase();
+    if (lower.includes('solana')) return 1151111081099710;
+    if (lower.includes('bsc') || lower.includes('bnb')) return 56;
+    if (lower.includes('base')) return 8453;
+    if (lower.includes('poly')) return 137;
+    if (lower.includes('arb')) return 42161;
+    return 1;
+  };
+
+  const handleQuickSwapFromReport = (report: TokenSecurityReport) => {
+    const isSol = report.chainId.toLowerCase().includes('solana');
+    setPrefillSwapToken({
+      symbol: report.symbol,
+      name: report.name,
+      priceUsd: report.priceUsd > 0 ? report.priceUsd : 0.01,
+      chain: report.chainId,
+      chainType: isSol ? 'solana' : 'evm',
+      lifiChainId: mapChainToLifiId(report.chainId),
+      contractAddress: report.address,
+    });
+    setActiveTab('swap');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenSwapNxc = () => {
+    setPrefillSwapToken(SWAP_TARGETS[0]);
+    setActiveTab('swap');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleInspectFromFeed = (address: string, chain: string) => {
@@ -292,6 +324,8 @@ export default function App() {
               errorMsg={scanError}
               language={language}
               onToggleLanguage={setLanguage}
+              onQuickSwapToken={handleQuickSwapFromReport}
+              onOpenVipSwapModal={() => setIsWalletModalOpen(true)}
             />
           )}
 
@@ -310,6 +344,7 @@ export default function App() {
           {activeTab === 'swap' && (
             <AllChainSwapTab
               wallet={wallet}
+              prefillToken={prefillSwapToken}
               onFeeApproved={() => setFeeApprovedOnChain(true)}
               onSwapSuccess={(nxcReceived, burnedUsd) => {
                 setTotalBurnedUsdSession((prev) => prev + burnedUsd);
@@ -367,6 +402,7 @@ export default function App() {
         onConnectDemo={handleConnectDemo}
         onToggleVip={handleToggleVip}
         onDisconnect={() => setWallet(null)}
+        onSwapNxc={handleOpenSwapNxc}
       />
     </div>
   );

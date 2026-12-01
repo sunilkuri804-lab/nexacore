@@ -13,6 +13,7 @@ import {
   PayAsset,
   SWAP_ASSETS,
   SWAP_TARGETS,
+  SwapTargetConfig,
 } from '../data/nexacoreData';
 import { ConnectedWallet } from '../types/nexacore';
 import { shortenAddress } from '../utils/securityEngine';
@@ -20,12 +21,14 @@ import { fetchLiveSwapTokenPrices, payCreatorFeeViaWallet } from '../utils/web3W
 
 interface AllChainSwapTabProps {
   wallet: ConnectedWallet | null;
+  prefillToken?: SwapTargetConfig | null;
   onSwapSuccess: (nxcReceived: number, burnedUsd: number) => void;
   onFeeApproved: () => void;
 }
 
 export default function AllChainSwapTab({
   wallet,
+  prefillToken,
   onSwapSuccess,
   onFeeApproved,
 }: AllChainSwapTabProps) {
@@ -62,11 +65,52 @@ export default function AllChainSwapTab({
     void loadLivePrices();
   }, []);
 
+  useEffect(() => {
+    if (!prefillToken) return;
+    setToSymbol(prefillToken.symbol);
+    const chainLower = prefillToken.chain.toLowerCase();
+    if (chainLower.includes('bsc') || chainLower.includes('bnb')) {
+      setFromSymbol('BNB');
+    } else if (
+      chainLower.includes('eth') ||
+      chainLower.includes('base') ||
+      chainLower.includes('arb') ||
+      chainLower.includes('poly')
+    ) {
+      setFromSymbol('ETH');
+    } else {
+      setFromSymbol('SOL');
+    }
+    setTxReceipt(null);
+  }, [prefillToken]);
+
+  const availableTargets: SwapTargetConfig[] =
+    prefillToken &&
+    !SWAP_TARGETS.some(
+      (t) =>
+        t.symbol.toUpperCase() === prefillToken.symbol.toUpperCase() &&
+        t.contractAddress.toLowerCase() === prefillToken.contractAddress.toLowerCase()
+    )
+      ? [prefillToken, ...SWAP_TARGETS]
+      : SWAP_TARGETS;
+
   const fromAsset = SWAP_ASSETS.find((a) => a.symbol === fromSymbol) ?? SWAP_ASSETS[0];
-  const toAsset = SWAP_TARGETS.find((t) => t.symbol === toSymbol) ?? SWAP_TARGETS[0];
+  const toAsset =
+    availableTargets.find(
+      (t) =>
+        t.symbol === toSymbol &&
+        (!prefillToken ||
+          t.symbol !== prefillToken.symbol ||
+          t.contractAddress.toLowerCase() === prefillToken.contractAddress.toLowerCase())
+    ) ??
+    availableTargets.find((t) => t.symbol === toSymbol) ??
+    availableTargets[0];
 
   const liveFromPriceUsd = livePrices[fromAsset.symbol] ?? fromAsset.priceUsd;
-  const liveToPriceUsd = livePrices[toAsset.symbol] ?? toAsset.priceUsd;
+  const liveToPriceUsd =
+    prefillToken && toAsset.contractAddress.toLowerCase() === prefillToken.contractAddress.toLowerCase()
+      ? prefillToken.priceUsd
+      : livePrices[toAsset.symbol] ?? toAsset.priceUsd;
 
   const numericIn = Math.max(0, Number.parseFloat(amountIn) || 0);
   const grossUsd = numericIn * liveFromPriceUsd;
@@ -254,9 +298,9 @@ export default function AllChainSwapTab({
               className="rounded-lg border border-slate-700 bg-[#0F1726] px-3 py-2.5 font-mono text-sm font-bold text-cyan-300 focus:border-cyan-400 focus:outline-none"
               aria-label="Receive asset"
             >
-              {SWAP_TARGETS.map((t) => (
-                <option key={t.symbol} value={t.symbol}>
-                  ${t.symbol} — {t.name}
+              {availableTargets.map((t) => (
+                <option key={`${t.symbol}-${t.contractAddress}`} value={t.symbol}>
+                  ${t.symbol} — {t.name} ({t.chain})
                 </option>
               ))}
             </select>
@@ -265,10 +309,11 @@ export default function AllChainSwapTab({
               {estimatedOut.toLocaleString(undefined, { maximumFractionDigits: 2 })}
             </div>
           </div>
-          <div className="mt-2 flex items-center justify-between text-xs font-mono tabular-nums text-slate-400">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums text-slate-400">
             <span>
               1 {toAsset.symbol} = ${liveToPriceUsd < 0.01 ? liveToPriceUsd.toFixed(7) : liveToPriceUsd.toFixed(4)}
             </span>
+            <span>Contract: {shortenAddress(toAsset.contractAddress, 6, 4)}</span>
             <span>Net Value: ${netUsd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
           </div>
         </div>
