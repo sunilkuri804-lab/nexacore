@@ -1,7 +1,6 @@
 import {
   ArrowDownUp,
   CheckCircle2,
-  ExternalLink,
   Flame,
   RefreshCw,
   ShieldCheck,
@@ -125,14 +124,6 @@ export default function AllChainSwapTab({
   const isSolanaRoute = fromAsset.chainType === 'solana' && toAsset.chainType === 'solana';
   const activeCreatorDestination = isSolanaRoute ? CREATOR_SOL_WALLET : CREATOR_EVM_WALLET;
 
-  const jupiterSwapUrl = `https://jup.ag/swap/${encodeURIComponent(
-    fromAsset.contractAddress
-  )}-${encodeURIComponent(toAsset.contractAddress)}`;
-
-  const lifiJumperUrl = `https://jumper.exchange/?fromChain=${fromAsset.lifiChainId}&fromToken=${encodeURIComponent(
-    fromAsset.contractAddress
-  )}&toChain=${toAsset.lifiChainId}&toToken=${encodeURIComponent(toAsset.contractAddress)}`;
-
   const handlePercentage = (pct: number) => {
     const val = (fromAsset.balance * pct).toFixed(fromAsset.symbol === 'USDC' ? 2 : 4);
     setAmountIn(val);
@@ -183,7 +174,7 @@ export default function AllChainSwapTab({
               0.5% All-Chain Swap Engine
             </h2>
             <p className="mt-0.5 text-xs sm:text-sm text-slate-400">
-              Live DexScreener/Jupiter quotes routed via Jupiter (Solana) &amp; Li.Fi / Jumper (ETH, BSC, Base).
+              Live DexScreener quotes executed directly inside NexaCore AI with on-chain 0.5% fee collection.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -286,7 +277,7 @@ export default function AllChainSwapTab({
         <div className="rounded-lg border border-slate-800 bg-[#070B13] p-4">
           <div className="flex items-center justify-between text-xs text-slate-400">
             <span>You Receive ({toAsset.chain})</span>
-            <span className="font-mono text-emerald-400">Live DexScreener / Jupiter Ratio</span>
+            <span className="font-mono text-emerald-400">Live On-Chain Price Ratio</span>
           </div>
           <div className="mt-3 flex items-center justify-between gap-3">
             <select
@@ -333,37 +324,6 @@ export default function AllChainSwapTab({
           {swapError && (
             <p className="mt-2 text-xs font-mono text-rose-400">{swapError}</p>
           )}
-        </div>
-
-        {/* Direct External DEX Routers: Jupiter (Solana) + Li.Fi / Jumper (ETH/BSC/Base) */}
-        <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <a
-            href={jupiterSwapUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-bold transition-all whitespace-nowrap ${
-              isSolanaRoute
-                ? 'border border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                : 'border border-slate-800 bg-[#070B13] text-slate-300 hover:border-emerald-500/40 hover:text-emerald-300'
-            }`}
-          >
-            <span>Route via Jupiter (Solana)</span>
-            <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          </a>
-
-          <a
-            href={lifiJumperUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-bold transition-all whitespace-nowrap ${
-              !isSolanaRoute
-                ? 'border border-cyan-500/50 bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25'
-                : 'border border-slate-800 bg-[#070B13] text-slate-300 hover:border-cyan-500/40 hover:text-cyan-300'
-            }`}
-          >
-            <span>Route via Li.Fi / Jumper (EVM)</span>
-            <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          </a>
         </div>
 
         {txReceipt && (

@@ -28,6 +28,7 @@ interface WalletModalProps {
   onToggleVip: () => void;
   onDisconnect: () => void;
   onSwapNxc?: () => void;
+  pendingActionNotice?: string | null;
 }
 
 export default function WalletModal({
@@ -39,6 +40,7 @@ export default function WalletModal({
   onToggleVip,
   onDisconnect,
   onSwapNxc,
+  pendingActionNotice,
 }: WalletModalProps) {
   const [connectError, setConnectError] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
@@ -127,6 +129,12 @@ export default function WalletModal({
             </button>
           )}
         </div>
+
+        {pendingActionNotice && !wallet && (
+          <div className="mt-3 rounded-lg border border-emerald-500/45 bg-emerald-950/30 p-3 text-xs font-semibold text-emerald-300">
+            ⚡ {pendingActionNotice}
+          </div>
+        )}
 
         {connectError && (
           <div className="mt-3 rounded-lg border border-amber-500/40 bg-amber-950/25 p-3 text-xs text-amber-200 flex items-start gap-2">

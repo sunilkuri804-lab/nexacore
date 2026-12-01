@@ -1,4 +1,4 @@
-export type ToolTab = 'shield' | 'pnl' | 'swap' | 'burn';
+export type ToolTab = 'scanner' | 'swap' | 'autobot' | 'vault';
 
 export type Language = 'en' | 'hi';
 
@@ -172,6 +172,22 @@ export interface AutoTradeLogEntry {
   pnlUsd?: number;
   pnlPct?: number;
   note: string;
+}
+
+export interface QuickBuyReceipt {
+  txHash: string;
+  mode: 'onchain' | 'demo';
+  routeLabel: string;
+  solAmount: number;
+  tokenSymbol: string;
+  tokenAddress: string;
+  estimatedTokens: number;
+  feeSol: number;
+  feeUsd: number;
+  teamWalletUsd: number;
+  burnUsd: number;
+  destination: string;
+  timestamp: string;
 }
 
 export interface SolanaBrowserProvider {

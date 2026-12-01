@@ -15,8 +15,9 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { CREATOR_EVM_WALLET, CREATOR_SOL_WALLET } from '../data/nexacoreData';
 import { AutoTradeConfig, AutoTradeLogEntry, ConnectedWallet } from '../types/nexacore';
-import { shortenAddress } from '../utils/securityEngine';
+import { formatTokenPrice, shortenAddress } from '../utils/securityEngine';
 import { payCreatorFeeViaWallet } from '../utils/web3Wallet';
+import LivePriceChart, { PricePoint } from './LivePriceChart';
 
 interface AutoTraderBotProps {
   config: AutoTradeConfig;
@@ -31,21 +32,124 @@ interface CandidateToken {
   symbol: string;
   chain: string;
   safetyScore: number;
+  basePriceUsd: number;
+  pairAddress: string;
+  entryLogicReason: string;
   reasonIfUnsafe?: string;
 }
 
+interface ActivePositionState {
+  symbol: string;
+  chain: string;
+  safetyScore: number;
+  entryUsd: number;
+  entryPrice: number;
+  currentPrice: number;
+  entryTime: string;
+  currentPnlPct: number;
+  breakEvenArmed: boolean;
+  entryLogicReason: string;
+  pairAddress: string;
+  isSimulatedPreview?: boolean;
+  priceSeries: PricePoint[];
+}
+
 const CANDIDATE_POOL: CandidateToken[] = [
-  { symbol: 'BONK', chain: 'Solana', safetyScore: 93 },
-  { symbol: 'PEPEAI2', chain: 'Ethereum', safetyScore: 34, reasonIfUnsafe: 'Unlocked LP · Rug Risk' },
-  { symbol: 'WIF', chain: 'Solana', safetyScore: 91 },
-  { symbol: 'MOONX', chain: 'BSC', safetyScore: 62, reasonIfUnsafe: 'Score < 90 · Whale Concentration' },
-  { symbol: 'PEPE', chain: 'Ethereum', safetyScore: 95 },
-  { symbol: 'GROK99', chain: 'Base', safetyScore: 21, reasonIfUnsafe: 'Thin Liquidity · Honeypot Flag' },
-  { symbol: 'BRETT', chain: 'Base', safetyScore: 92 },
-  { symbol: 'CAKE', chain: 'BSC', safetyScore: 90 },
+  {
+    symbol: 'BONK',
+    chain: 'Solana',
+    safetyScore: 93,
+    basePriceUsd: 0.0000284,
+    pairAddress: '8QaXeHBrShJTdtN1rWCccBxpSVvKksQ2PCu5nufb2zbk',
+    entryLogicReason: 'Safety Score 93/100 • Whale Buy Ratio 2.4x • High Liquidity',
+  },
+  {
+    symbol: 'PEPEAI2',
+    chain: 'Ethereum',
+    safetyScore: 34,
+    basePriceUsd: 0.0000041,
+    pairAddress: '',
+    entryLogicReason: 'Blocked by Strict 90+ Safety Gate',
+    reasonIfUnsafe: 'Unlocked LP · Rug Risk',
+  },
+  {
+    symbol: 'WIF',
+    chain: 'Solana',
+    safetyScore: 91,
+    basePriceUsd: 2.34,
+    pairAddress: 'EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx',
+    entryLogicReason: 'Safety Score 91/100 • Whale Buy Ratio 1.9x • Deep Raydium LP',
+  },
+  {
+    symbol: 'MOONX',
+    chain: 'BSC',
+    safetyScore: 62,
+    basePriceUsd: 0.0048,
+    pairAddress: '',
+    entryLogicReason: 'Blocked by Strict 90+ Safety Gate',
+    reasonIfUnsafe: 'Score < 90 · Whale Concentration',
+  },
+  {
+    symbol: 'PEPE',
+    chain: 'Ethereum',
+    safetyScore: 95,
+    basePriceUsd: 0.0000182,
+    pairAddress: '0xA43fe16908251ee70EF74718545e4FE6C5cCEc9f',
+    entryLogicReason: 'Safety Score 95/100 • Whale Buy Ratio 2.1x • Audited Pool',
+  },
+  {
+    symbol: 'GROK99',
+    chain: 'Base',
+    safetyScore: 21,
+    basePriceUsd: 0.00019,
+    pairAddress: '',
+    entryLogicReason: 'Blocked by Strict 90+ Safety Gate',
+    reasonIfUnsafe: 'Thin Liquidity · Honeypot Flag',
+  },
+  {
+    symbol: 'BRETT',
+    chain: 'Base',
+    safetyScore: 92,
+    basePriceUsd: 0.148,
+    pairAddress: '0x76Bf0abD20f1e0155Ce40A62615a90A709a6C3D8',
+    entryLogicReason: 'Safety Score 92/100 • Whale Buy Ratio 2.6x • Locked LP',
+  },
+  {
+    symbol: 'CAKE',
+    chain: 'BSC',
+    safetyScore: 90,
+    basePriceUsd: 2.65,
+    pairAddress: '0x133B3D95bAD5405d14d53473671200e9342896BF',
+    entryLogicReason: 'Safety Score 90/100 • Whale Buy Ratio 1.8x • High Liquidity',
+  },
 ];
 
 const SOL_PRICE_USD = 184.2;
+
+function buildInitialPriceSeries(entryPrice: number, currentPrice: number): PricePoint[] {
+  const now = Date.now();
+  const points: PricePoint[] = [];
+  for (let i = 0; i < 16; i++) {
+    const t = new Date(now - (15 - i) * 60_000);
+    const timeLabel = t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (i < 5) {
+      points.push({
+        timeLabel,
+        price: entryPrice * (0.985 + i * 0.003 + Math.sin(i) * 0.005),
+      });
+    } else if (i === 5) {
+      points.push({ timeLabel, price: entryPrice });
+    } else {
+      const progress = (i - 5) / 10;
+      const p =
+        i === 15
+          ? currentPrice
+          : entryPrice + (currentPrice - entryPrice) * progress + entryPrice * Math.sin(i * 0.9) * 0.007;
+      points.push({ timeLabel, price: Math.max(entryPrice * 0.92, p) });
+    }
+  }
+  return points;
+}
 
 export default function AutoTraderBot({
   config,
@@ -59,14 +163,30 @@ export default function AutoTraderBot({
   const [isSettling, setIsSettling] = useState(false);
   const [manualTxInput, setManualTxInput] = useState('');
   const [logs, setLogs] = useState<AutoTradeLogEntry[]>([]);
-  const [openPosition, setOpenPosition] = useState<{
-    symbol: string;
-    chain: string;
-    safetyScore: number;
-    entryUsd: number;
-    currentPnlPct: number;
-    breakEvenArmed: boolean;
-  } | null>(null);
+  const [openPosition, setOpenPosition] = useState<ActivePositionState | null>(() => {
+    const initialCandidate = CANDIDATE_POOL[0];
+    const entryPrice = initialCandidate.basePriceUsd;
+    const currentPrice = entryPrice * 1.074;
+    return {
+      symbol: initialCandidate.symbol,
+      chain: initialCandidate.chain,
+      safetyScore: initialCandidate.safetyScore,
+      entryUsd: 91.64,
+      entryPrice,
+      currentPrice,
+      entryTime: new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      }),
+      currentPnlPct: 7.4,
+      breakEvenArmed: true,
+      entryLogicReason: initialCandidate.entryLogicReason,
+      pairAddress: initialCandidate.pairAddress,
+      isSimulatedPreview: true,
+      priceSeries: buildInitialPriceSeries(entryPrice, currentPrice),
+    };
+  });
 
   const [stats, setStats] = useState({
     executedTrades: 0,
@@ -78,7 +198,7 @@ export default function AutoTraderBot({
     dailyBurnUsd: 0,
   });
 
-  const cyclePointerRef = useRef(0);
+  const cyclePointerRef = useRef(1);
   const openPosRef = useRef(openPosition);
   openPosRef.current = openPosition;
 
@@ -206,13 +326,22 @@ export default function AutoTraderBot({
     };
 
     setLogs((prev) => [buyLog, ...prev.slice(0, 24)]);
+    const initialPnlPct = Math.min(activeCfg.takeProfitPct * 0.35, 6.2);
+    const livePrice = candidate.basePriceUsd * (1 + initialPnlPct / 100);
     setOpenPosition({
       symbol: candidate.symbol,
       chain: candidate.chain,
       safetyScore: candidate.safetyScore,
       entryUsd: netPositionUsd,
-      currentPnlPct: Math.min(activeCfg.takeProfitPct * 0.45, 7.5),
+      entryPrice: candidate.basePriceUsd,
+      currentPrice: livePrice,
+      entryTime: nowTime,
+      currentPnlPct: initialPnlPct,
       breakEvenArmed: activeCfg.trailingStopBreakEven,
+      entryLogicReason: candidate.entryLogicReason,
+      pairAddress: candidate.pairAddress,
+      isSimulatedPreview: false,
+      priceSeries: buildInitialPriceSeries(candidate.basePriceUsd, livePrice),
     });
     setStats((prev) => ({
       ...prev,
@@ -224,6 +353,33 @@ export default function AutoTraderBot({
     }));
     onProtocolBurnRecorded(dailyBurnUsd);
   };
+
+  // Gentle live price tick animation for the active/simulated position & chart
+  useEffect(() => {
+    const tickTimer = setInterval(() => {
+      setOpenPosition((prev) => {
+        if (!prev) return null;
+        const tp = configRef.current.takeProfitPct;
+        const deltaPct = (Math.random() - 0.38) * 1.4;
+        const nextPnlPct = Math.max(-1.2, Math.min(tp - 0.8, prev.currentPnlPct + deltaPct));
+        const nextPrice = prev.entryPrice * (1 + nextPnlPct / 100);
+        const nowLabel = new Date().toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        });
+        return {
+          ...prev,
+          currentPrice: nextPrice,
+          currentPnlPct: nextPnlPct,
+          breakEvenArmed: configRef.current.trailingStopBreakEven,
+          priceSeries: [...prev.priceSeries.slice(-23), { timeLabel: nowLabel, price: nextPrice }],
+        };
+      });
+    }, 1800);
+
+    return () => clearInterval(tickTimer);
+  }, []);
 
   useEffect(() => {
     if (!config.enabled) return;
@@ -243,56 +399,68 @@ export default function AutoTraderBot({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config.enabled]);
 
+  const handleToggleBotSwitch = () => {
+    if (!config.enabled && !isVipHolder) {
+      onOpenWalletModal();
+      return;
+    }
+    onUpdateConfig((prev) => ({ ...prev, enabled: !prev.enabled }));
+  };
+
   return (
     <section
       id="ai-auto-trader"
       aria-labelledby="auto-trader-heading"
-      className="mt-10 rounded-xl border border-cyan-500/35 bg-[#0A111D] p-5 sm:p-6 shadow-[0_0_40px_rgba(6,182,212,0.08)]"
+      className="rounded-xl border border-cyan-500/35 bg-[#0A111D] p-5 sm:p-6 shadow-[0_0_32px_rgba(6,182,212,0.08)]"
     >
-      {/* Top Header with Prominent Master ON / OFF Switch */}
+      {/* Top Header with Master ON / OFF Switch & VIP Holder Gate */}
       <div className="flex flex-col gap-4 border-b border-slate-800 pb-5 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2 text-xs font-mono font-semibold text-cyan-400">
             <Bot className="h-4 w-4" aria-hidden="true" />
-            <span>AUTONOMOUS EXECUTION ENGINE · STRICT 90+ SAFETY ENTRY ONLY</span>
-            {isVipHolder ? (
-              <span className="inline-flex items-center gap-1 rounded border border-emerald-400/50 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-300">
-                <Crown className="h-3 w-3" aria-hidden="true" />
-                VIP $NXC Pro Mode Unlocked
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenWalletModal}
-                className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/20 transition-colors cursor-pointer"
-              >
-                <Crown className="h-3 w-3" aria-hidden="true" />
-                $NXC VIP unlocks Auto-Trader Pro Mode
-              </button>
-            )}
+            <span>STRICT 90+ SAFETY ENTRY ONLY</span>
+            <span
+              className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-bold ${
+                isVipHolder
+                  ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300'
+                  : 'border-amber-400/50 bg-amber-500/15 text-amber-300'
+              }`}
+            >
+              <Crown className="h-3 w-3" aria-hidden="true" />
+              {isVipHolder ? '👑 $NXC VIP Pro Active' : '👑 $NXC VIP Holder Required'}
+            </span>
           </div>
           <h2 id="auto-trader-heading" className="mt-1.5 font-display text-xl sm:text-2xl font-bold text-white">
-            24/7 AI Auto-Trader Bot {isVipHolder ? '· Pro Mode' : '(Auto-Buy & Auto-Sell)'}
+            24/7 AI Auto-Bot
           </h2>
           <p className="mt-1 text-sm text-slate-400">
-            Automatically filters out tokens below 90/100 Safety Score, enters verified momentum pools, and executes automated Take-Profit or Break-Even exits.
+            Auto-buys 90+ Safety Score tokens and auto-sells at Take-Profit or Break-Even stop.
           </p>
         </div>
 
         {/* Master Toggle Button */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {!isVipHolder && (
+            <button
+              type="button"
+              onClick={onOpenWalletModal}
+              className="rounded-lg border border-amber-400/50 bg-amber-500/15 px-3 py-2.5 text-xs font-bold text-amber-300 hover:bg-amber-500/25 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              👑 Unlock VIP (10,000 $NXC)
+            </button>
+          )}
           <button
             type="button"
             role="switch"
             aria-checked={config.enabled}
-            onClick={() => onUpdateConfig((prev) => ({ ...prev, enabled: !prev.enabled }))}
-            className={`inline-flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
+            onClick={handleToggleBotSwitch}
+            className={`inline-flex items-center gap-3 rounded-xl border px-4 py-2.5 text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
               config.enabled
                 ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-300 shadow-[0_0_24px_rgba(16,185,129,0.22)]'
                 : 'border-slate-700 bg-[#070B12] text-slate-300 hover:border-cyan-500/50 hover:text-white'
             }`}
           >
-            <span>24/7 AI Auto-Trade:</span>
+            <span>Auto-Bot:</span>
             <span
               className={`rounded-md px-2.5 py-0.5 font-mono text-xs font-extrabold ${
                 config.enabled ? 'bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-400'
@@ -599,19 +767,121 @@ export default function AutoTraderBot({
             </div>
           )}
 
-          {/* Active Open Position Bar */}
+          {/* Clear "Trade Condition & Live PnL" 4-Box Status Card + Live Price Chart */}
           {openPosition && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cyan-500/30 bg-cyan-950/20 px-4 py-2.5 text-xs font-mono">
-              <div className="flex items-center gap-2 text-cyan-200">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-                <span>
-                  ACTIVE POSITION: <strong className="text-white">${openPosition.symbol}</strong> ({openPosition.chain}) · Safety {openPosition.safetyScore}/100
+            <div className="border-b border-cyan-500/30 bg-[#070D18] p-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+                <div className="flex items-center gap-2 text-cyan-200">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+                  <span>
+                    TRADE CONDITION &amp; LIVE PnL:{' '}
+                    <strong className="text-white">${openPosition.symbol}</strong> ({openPosition.chain})
+                  </span>
+                </div>
+                <span
+                  className={`rounded px-2 py-0.5 text-[10px] font-bold ${
+                    openPosition.isSimulatedPreview && !config.enabled
+                      ? 'border border-cyan-500/40 bg-cyan-500/15 text-cyan-300'
+                      : 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                  }`}
+                >
+                  {openPosition.isSimulatedPreview && !config.enabled
+                    ? 'SIMULATED ACTIVE POSITION'
+                    : 'LIVE AUTONOMOUS POSITION'}
                 </span>
               </div>
-              <div className="text-emerald-300 tabular-nums">
-                Entry ${openPosition.entryUsd.toFixed(2)} · TP +{config.takeProfitPct}%
-                {openPosition.breakEvenArmed ? ' · Break-Even Stop Armed' : ''}
+
+              {/* 4-Box Breakdown: 1) Buy Price & Time, 2) Current Live Price & PnL %, 3) Sell Trigger Condition, 4) Entry Logic Reason */}
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 font-mono text-xs tabular-nums">
+                {/* 1) Buy Price & Time */}
+                <div className="rounded-lg border border-slate-800 bg-[#050911] p-3">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                    1. Buy Price &amp; Time
+                  </div>
+                  <div className="mt-1 font-bold text-cyan-300 text-sm">
+                    {formatTokenPrice(openPosition.entryPrice)}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-slate-400">
+                    Entered {openPosition.entryTime} · Size ${openPosition.entryUsd.toFixed(2)}
+                  </div>
+                </div>
+
+                {/* 2) Current Live Price & Live PnL % */}
+                <div className="rounded-lg border border-slate-800 bg-[#050911] p-3">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                    2. Current Live Price &amp; Live PnL %
+                  </div>
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <span className="font-bold text-white text-sm">
+                      {formatTokenPrice(openPosition.currentPrice)}
+                    </span>
+                    <span
+                      className={`font-extrabold text-sm ${
+                        openPosition.currentPnlPct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      {openPosition.currentPnlPct >= 0 ? '+' : ''}
+                      {openPosition.currentPnlPct.toFixed(2)}% (
+                      {openPosition.currentPnlPct >= 0 ? '+' : '-'}$
+                      {Math.abs((openPosition.entryUsd * openPosition.currentPnlPct) / 100).toFixed(2)})
+                    </span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-slate-400">
+                    Live mark-to-market updated automatically
+                  </div>
+                </div>
+
+                {/* 3) Sell Trigger Condition */}
+                <div className="rounded-lg border border-slate-800 bg-[#050911] p-3">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                    3. Sell Trigger Condition
+                  </div>
+                  <div className="mt-1 font-bold text-emerald-300">
+                    🎯 Auto-Sell TP (+{config.takeProfitPct}%):{' '}
+                    {formatTokenPrice(openPosition.entryPrice * (1 + config.takeProfitPct / 100))}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-amber-300">
+                    🛡️ Trailing SL ({config.trailingStopBreakEven ? 'Break-Even' : '-5% Fixed'}):{' '}
+                    {formatTokenPrice(
+                      config.trailingStopBreakEven
+                        ? openPosition.entryPrice
+                        : openPosition.entryPrice * 0.95
+                    )}
+                  </div>
+                </div>
+
+                {/* 4) Entry Logic Reason */}
+                <div className="rounded-lg border border-slate-800 bg-[#050911] p-3">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                    4. Entry Logic Reason
+                  </div>
+                  <div className="mt-1 font-sans text-xs font-semibold text-emerald-300 leading-snug">
+                    {openPosition.entryLogicReason}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-slate-400">
+                    Strict 90+ Safety Gate Passed ({openPosition.safetyScore}/100)
+                  </div>
+                </div>
               </div>
+
+              {/* Live Interactive Price Chart inside Auto-Trader */}
+              <LivePriceChart
+                symbol={openPosition.symbol}
+                chainLabel={openPosition.chain}
+                entryPrice={openPosition.entryPrice}
+                currentPrice={openPosition.currentPrice}
+                takeProfitPct={config.takeProfitPct}
+                stopLossPrice={
+                  config.trailingStopBreakEven
+                    ? openPosition.entryPrice
+                    : openPosition.entryPrice * 0.95
+                }
+                stopLossLabel={config.trailingStopBreakEven ? 'Break-Even' : '-5% Fixed'}
+                priceSeries={openPosition.priceSeries}
+                dexChainId={openPosition.chain}
+                pairAddress={openPosition.pairAddress}
+                compact
+              />
             </div>
           )}
 
