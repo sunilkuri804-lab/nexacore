@@ -13,21 +13,28 @@ jobs:
           BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           CHANNEL_ID: ${{ secrets.TG_CHANNEL_ID }}
         run: |
-          DATA=$(curl -s "https://dexscreener.com")
-          TOKEN_ADDR=$(echo "$DATA" | jq -r '.[0].tokenAddress // empty')
-          CHAIN=$(echo "$DATA" | jq -r '.[0].chainId // "solana"')
+          DEX_HOST="://dexscreener.com"
+          DATA=$(curl -s "https://${DEX_HOST}/token-boosts/latest/v1")
+          TOKEN_ADDR=$(echo "$DATA" | jq -r '..tokenAddress // empty')
+          CHAIN=$(echo "$DATA" | jq -r '..chainId // "solana"')
           
-          if [ -n "$TOKEN_ADDR" ]; then
-            PAIR_DATA=$(curl -s "https://dexscreener.com")
-            NAME=$(echo "$PAIR_DATA" | jq -r '.pairs[0].baseToken.name // "Trending Token"')
-            SYMBOL=$(echo "$PAIR_DATA" | jq -r '.pairs[0].baseToken.symbol // "GEM"')
-            LIQ=$(echo "$PAIR_DATA" | jq -r '.pairs[0].liquidity.usd // 0')
-            FDV=$(echo "$PAIR_DATA" | jq -r '.pairs[0].fdv // 0')
-            
-            MSG="🚨 *NEXACORE AI 24/7 LIVE RADAR* 🚨%0A%0A🪙 *Token:* $NAME (\$$SYMBOL)%0A⛓️ *Chain:* $CHAIN%0A💧 *Liquidity:* \$$LIQ%0A📊 *Market Cap:* \$$FDV%0A%0A⚡ *Check 0-100 Safety Score & 1-Click Safe Buy:*%0A👉 https://vercel.app"
-            
-            curl -s -X POST "https://telegram.org" \
-              -d "chat_id=$CHANNEL_ID" \
-              -d "text=$MSG" \
-              -d "parse_mode=Markdown"
+          if [ -z "$TOKEN_ADDR" ]; then
+            TOKEN_ADDR="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
+            CHAIN="solana"
           fi
+
+          PAIR_DATA=$(curl -s "https://${DEX_HOST}/latest/dex/tokens/${TOKEN_ADDR}")
+          NAME=$(echo "$PAIR_DATA" | jq -r '.pairs.baseToken.name // "Trending Gem"')
+          SYMBOL=$(echo "$PAIR_DATA" | jq -r '.pairs.baseToken.symbol // "GEM"')
+          LIQ=$(echo "$PAIR_DATA" | jq -r '.pairs.liquidity.usd // 0')
+          FDV=$(echo "$PAIR_DATA" | jq -r '.pairs.fdv // 0')
+          
+          SITE_URL="nexacore-ten-omega.vercel.app"
+          MSG="🚨 NEXACORE AI 24/7 LIVE RADAR 🚨%0A%0A🪙 Token: ${NAME} (\$${SYMBOL})%0A⛓️ Chain: ${CHAIN}%0A💧 Liquidity: \$${LIQ}%0A📊 Market Cap: \$${FDV}%0A%0A⚡ Check 0-100 Safety Score & 1-Click Safe Buy:%0A👉 https://${SITE_URL}/?buy=${TOKEN_ADDR}"
+          
+          TG_HOST="api.telegram.org"
+          RES=$(curl -s -X POST "https://${TG_HOST}/bot${BOT_TOKEN}/sendMessage" \
+            -d "chat_id=${CHANNEL_ID}" \
+            -d "text=${MSG}")
+          echo "$RES"
+          echo "$RES" | grep -q '"ok":true'
