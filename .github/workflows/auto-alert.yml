@@ -8,7 +8,7 @@ jobs:
   send-alert:
     runs-on: ubuntu-latest
     steps:
-      - name: Run Python Auto-Alert
+      - name: Run Live DEX Radar
         env:
           BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           CHANNEL_ID: ${{ secrets.TG_CHANNEL_ID }}
@@ -18,51 +18,31 @@ jobs:
 
           bot = os.environ["BOT_TOKEN"].strip()
           chat = os.environ["CHANNEL_ID"].strip()
-          hdr = {"User-Agent": "Mozilla/5.0"}
+          hdr = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
 
-          fallback = (
-              ("DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "solana"),
-              ("EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm", "solana"),
-              ("7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr", "solana"),
-              ("MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5", "solana"),
-              ("0x6982508145454Ce325dDbE47a25d4ec3d2311933", "ethereum"),
-              ("0x532f27101965dd16442E59d40670FaF5eB142E44", "base")
-          )
-          token, chain = random.choice(fallback)
+          u = "https://api." + "://geckoterminal.com"
+          req = urllib.request.Request(u, headers=hdr)
+          raw = json.loads(urllib.request.urlopen(req, timeout=15).read().decode())
+          pools = raw.get("data") or ()
 
-          try:
-              u1 = "https://api." + "://dexscreener.com"
-              r1 = urllib.request.Request(u1, headers=hdr)
-              boosts = json.loads(urllib.request.urlopen(r1, timeout=10).read().decode())
-              if isinstance(boosts, list) and len(boosts) > 0:
-                  picked = random.choice(boosts)
-                  token = picked.get("tokenAddress", token)
-                  chain = picked.get("chainId", chain)
-          except Exception:
-              pass
+          picked = random.choice(pools)
+          attr = picked.get("attributes") or {}
+          rel = picked.get("relationships") or {}
+          bt_id = ((rel.get("base_token") or {}).get("data") or {}).get("id") or ""
+          token = bt_id.replace("solana_", "")
 
-          name, sym, liq, fdv = "Solana Gem", "SOL", "150000", "980000"
-          try:
-              u2 = "https://api." + "://dexscreener.com" + token
-              r2 = urllib.request.Request(u2, headers=hdr)
-              pdata = json.loads(urllib.request.urlopen(r2, timeout=10).read().decode())
-              pairs = pdata.get("pairs") or ()
-              p = next(iter(pairs), None)
-              if isinstance(p, dict):
-                  bt = p.get("baseToken") or {}
-                  lq = p.get("liquidity") or {}
-                  name = bt.get("name", name)
-                  sym = bt.get("symbol", sym)
-                  liq = str(int(float(lq.get("usd") or 0)))
-                  fdv = str(int(float(p.get("fdv") or 0)))
-          except Exception:
-              pass
+          full_name = attr.get("name") or "Solana Token / SOL"
+          sym = full_name.split("/").pop(0).strip()
+          price = attr.get("base_token_price_usd") or "0"
+          liq = str(int(float(attr.get("reserve_in_usd") or 0)))
+          fdv = str(int(float(attr.get("fdv_usd") or 0)))
 
           site = "nexacore-ten-omega." + "vercel.app"
           msg = (
               "🚨 NEXACORE AI 24/7 LIVE RADAR 🚨\n\n"
-              "🪙 Token: " + name + " ($" + sym + ")\n"
-              "⛓️ Chain: " + chain.upper() + "\n"
+              "🪙 Token: $" + sym + " (" + full_name + ")\n"
+              "⛓️ Chain: SOLANA\n"
+              "💵 Live Price: $" + price + "\n"
               "💧 Liquidity: $" + liq + "\n"
               "📊 Market Cap: $" + fdv + "\n\n"
               "⚡ Check 0-100 Safety Score & 1-Click Safe Buy:\n"
