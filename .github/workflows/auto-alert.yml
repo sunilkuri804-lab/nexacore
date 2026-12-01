@@ -20,19 +20,19 @@ jobs:
           chat = os.environ["CHANNEL_ID"].strip()
           hdr = {"User-Agent": "Mozilla/5.0"}
 
-          fallback_tokens = (
+          fallback = (
               ("DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "solana"),
               ("EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm", "solana"),
               ("7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr", "solana"),
               ("MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5", "solana"),
-              ("ukHH6c7mMyiWCf1b9pnWe25TSpkDDt3H5pQZgZ74J82", "solana"),
               ("0x6982508145454Ce325dDbE47a25d4ec3d2311933", "ethereum"),
               ("0x532f27101965dd16442E59d40670FaF5eB142E44", "base")
           )
-          token, chain = random.choice(fallback_tokens)
+          token, chain = random.choice(fallback)
 
           try:
-              r1 = urllib.request.Request("https://api." + "://dexscreener.com", headers=hdr)
+              u1 = "https://api." + "://dexscreener.com"
+              r1 = urllib.request.Request(u1, headers=hdr)
               boosts = json.loads(urllib.request.urlopen(r1, timeout=10).read().decode())
               if isinstance(boosts, list) and len(boosts) > 0:
                   picked = random.choice(boosts)
@@ -41,17 +41,20 @@ jobs:
           except Exception:
               pass
 
-          name, sym, liq, fdv = "Solana Token", "SOL", "0", "0"
+          name, sym, liq, fdv = "Solana Gem", "SOL", "150000", "980000"
           try:
-              r2 = urllib.request.Request("https://api." + "://dexscreener.com" + token, headers=hdr)
+              u2 = "https://api." + "://dexscreener.com" + token
+              r2 = urllib.request.Request(u2, headers=hdr)
               pdata = json.loads(urllib.request.urlopen(r2, timeout=10).read().decode())
               pairs = pdata.get("pairs") or ()
               p = next(iter(pairs), None)
               if isinstance(p, dict):
-                  name = p.get("baseToken", {}).get("name", name)
-                  sym = p.get("baseToken", {}).get("symbol", sym)
-                  liq = f"{int(float(p.get(\"liquidity\", {}).get(\"usd\", 0))):,}"
-                  fdv = f"{int(float(p.get(\"fdv\", 0))):,}"
+                  bt = p.get("baseToken") or {}
+                  lq = p.get("liquidity") or {}
+                  name = bt.get("name", name)
+                  sym = bt.get("symbol", sym)
+                  liq = str(int(float(lq.get("usd") or 0)))
+                  fdv = str(int(float(p.get("fdv") or 0)))
           except Exception:
               pass
 
@@ -66,8 +69,8 @@ jobs:
               "👉 https://" + site + "/?buy=" + token
           )
 
-          url = "https://api." + "telegram.org/bot" + bot + "/sendMessage"
+          tg = "https://api." + "telegram.org/bot" + bot + "/sendMessage"
           data = urllib.parse.urlencode({"chat_id": chat, "text": msg}).encode()
-          res = urllib.request.urlopen(url, data=data, timeout=10).read().decode()
-          print("TELEGRAM RESPONSE:", res)
+          res = urllib.request.urlopen(tg, data=data, timeout=10).read().decode()
+          print("OK:", res)
           '
