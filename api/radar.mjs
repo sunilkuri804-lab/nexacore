@@ -44,6 +44,7 @@ export default async function handler(req, res) {
     const score = liqNum > 50000 ? 93 : liqNum > 15000 ? 84 : 72;
     const status = score >= 80 ? "LOW RISK - VERIFIED" : "MODERATE - DYOR";
     const site = "nexacore-ten-omega" + ".vercel.app";
+    const buyUrl = `https://${site}/?buy=${mint}`;
 
     const cardCfg = JSON.stringify({
       type: "doughnut",
@@ -68,7 +69,7 @@ export default async function handler(req, res) {
     });
     const photoUrl = "https://" + "quickchart.io/chart?backgroundColor=%23090d16&width=800&height=420&c=" + encodeURIComponent(cardCfg);
 
-    const caption = `🚨 NEXACORE AI 24/7 MULTI-CHAIN RADAR 🚨\n\n🪙 Token: $${sym} (${fullName})\n⛓️ Chain: ${chain}\n🛡️ AI Safety Score: ${score}/100 (${status})\n💵 Live Price: $${price}\n💧 Liquidity: $${liq}\n📊 Market Cap: $${fdv}\n\n⚡ Live Chart, Audit & 0.5% Safe Buy:\n👉 https://${site}/?buy=${mint}`;
+    const caption = `🚨 NEXACORE AI 24/7 MULTI-CHAIN RADAR 🚨\n\n🪙 Token: $${sym} (${fullName})\n⛓️ Chain: ${chain}\n🛡️ AI Safety Score: ${score}/100 (${status})\n💵 Live Price: $${price}\n💧 Liquidity: $${liq}\n📊 Market Cap: $${fdv}\n\n⚡ Live Chart, Audit & 0.5% Safe Buy:\n👉 ${buyUrl}`;
 
     const tgUrl = "https://" + "api.telegram" + ".org/bot" + token + "/sendPhoto";
     const tgRes = await fetch(tgUrl, {
@@ -78,7 +79,9 @@ export default async function handler(req, res) {
     });
     const tgData = await tgRes.json();
 
-    let bskyData = { skipped: true };
+    let bskyPostData = { skipped: true };
+    let bskyReplyData = { skipped: true };
+
     if (bsky_user && bsky_pass) {
       const sRes = await fetch("https://" + "bsky.social/xrpc/com.atproto.server.createSession", {
         method: "POST",
@@ -86,22 +89,96 @@ export default async function handler(req, res) {
         body: JSON.stringify({ identifier: bsky_user, password: bsky_pass })
       });
       const session = await sRes.json();
+
       if (session.accessJwt) {
-        const bText = `🛡️ NexaCore AI (${chain}) Scan: $${sym}\n• Safety Score: ${score}/100 (${status})\n• Liquidity: $${liq} | MCap: $${fdv}\n\nLive Chart & Safe Buy 👇\nhttps://${site}/?buy=${mint}`;
+        const authHeader = { "Content-Type": "application/json", "Authorization": "Bearer " + session.accessJwt };
+        let embedObj = undefined;
+        try {
+          const imgRes = await fetch(photoUrl);
+          const imgBuf = await imgRes.arrayBuffer();
+          const upRes = await fetch("https://" + "bsky.social/xrpc/com.atproto.repo.uploadBlob", {
+            method: "POST",
+            headers: { "Content-Type": "image/png", "Authorization": "Bearer " + session.accessJwt },
+            body: imgBuf
+          });
+          const upJson = await upRes.json();
+          if (upJson.blob) {
+            embedObj = {
+              $type: "app.bsky.embed.images",
+              images: Array.of({ alt: `NexaCore AI Security Score ${score}/100 for $${sym}`, image: upJson.blob })
+            };
+          }
+        } catch (_) {}
+
+        const enc = new TextEncoder();
+        const buildRecord = (prefixText, replyRef) => {
+          const fullText = prefixText + buyUrl;
+          const bStart = enc.encode(prefixText).length;
+          const bEnd = enc.encode(fullText).length;
+          const rec = {
+            text: fullText,
+            createdAt: new Date().toISOString(),
+            facets: Array.of({
+              index: { byteStart: bStart, byteEnd: bEnd },
+              features: Array.of({ $type: "app.bsky.richtext.facet#link", uri: buyUrl })
+            })
+          };
+          if (embedObj) rec.embed = embedObj;
+          if (replyRef) rec.reply = replyRef;
+          return rec;
+        };
+
+        // 1. Main Timeline Post with Image + Clickable Link
+        const mainPrefix = `🛡️ NexaCore AI (${chain}) Scan: $${sym}\n• Safety Score: ${score}/100 (${status})\n• Liquidity: $${liq} | MCap: $${fdv}\n\nLive Chart & Safe Buy 👇\n`;
         const pRes = await fetch("https://" + "bsky.social/xrpc/com.atproto.repo.createRecord", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "Authorization": "Bearer " + session.accessJwt },
+          headers: authHeader,
           body: JSON.stringify({
             repo: session.did,
             collection: "app.bsky.feed.post",
-            record: { text: bText, createdAt: new Date().toISOString() }
+            record: buildRecord(mainPrefix, null)
           })
         });
-        bskyData = await pRes.json();
+        bskyPostData = await pRes.json();
+
+        // 2. Fast First Reply on the Latest Fresh Crypto Post
+        try {
+          const q = encodeURIComponent(`$${sym}`);
+          let searchRes = await fetch("https://" + `public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=${q}&sort=latest&limit=10`);
+          let searchJson = await searchRes.json();
+          let found = Array.isArray(searchJson.posts) ? searchJson.posts : Object.values(searchJson.posts || {});
+          let target = found.find(p => p && p.author?.did !== session.did && (p.replyCount || 0) === 0);
+
+          if (!target) {
+            searchRes = await fetch("https://" + `public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=solana%20memecoin&sort=latest&limit=10`);
+            searchJson = await searchRes.json();
+            found = Array.isArray(searchJson.posts) ? searchJson.posts : Object.values(searchJson.posts || {});
+            target = found.find(p => p && p.author?.did !== session.did && (p.replyCount || 0) === 0);
+          }
+
+          if (target && target.uri && target.cid) {
+            const rootRef = target.record?.reply?.root || { uri: target.uri, cid: target.cid };
+            const replyRef = {
+              root: { uri: rootRef.uri, cid: rootRef.cid },
+              parent: { uri: target.uri, cid: target.cid }
+            };
+            const replyPrefix = `🛡️ Auto AI Safety Audit ($${sym} on ${chain}):\n• Security Score: ${score}/100 (${status})\n• Liquidity: $${liq}\n\nVerify chart & rug-check before buying 👇\n`;
+            const rRes = await fetch("https://" + "bsky.social/xrpc/com.atproto.repo.createRecord", {
+              method: "POST",
+              headers: authHeader,
+              body: JSON.stringify({
+                repo: session.did,
+                collection: "app.bsky.feed.post",
+                record: buildRecord(replyPrefix, replyRef)
+              })
+            });
+            bskyReplyData = await rRes.json();
+          }
+        } catch (_) {}
       }
     }
 
-    return res.status(200).json({ telegram: tgData, bluesky: bskyData });
+    return res.status(200).json({ telegram: tgData, blueskyPost: bskyPostData, blueskyFirstReply: bskyReplyData });
   } catch (e) {
     return res.status(500).json({ ok: false, error: String(e) });
   }
