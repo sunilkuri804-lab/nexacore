@@ -241,6 +241,56 @@ export async function analyzeTokenAddress(rawAddress: string, selectedChain: Cha
   return buildReportFromPair(bestPair, address, 'live');
 }
 
+export async function searchDexScreenerTokens(rawQuery: string): Promise<TokenSecurityReport[]> {
+  const query = rawQuery.trim();
+  if (!query) {
+    throw new Error('Enter a Token Name, Symbol (e.g. BONK, TRUMP, PEPE), or Contract Address.');
+  }
+
+  const endpoint = `https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(query)}`;
+  const response = await fetch(endpoint);
+  if (!response.ok) {
+    throw new Error(`DexScreener search returned status ${response.status}. Please retry.`);
+  }
+
+  const data = (await response.json()) as { pairs?: DexScreenerPair[] | null };
+  let pairs = Array.isArray(data.pairs) ? data.pairs : [];
+
+  if (pairs.length === 0 && query.length >= 26 && !query.includes(' ')) {
+    const tokenRes = await fetch(
+      `https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(query)}`
+    );
+    if (tokenRes.ok) {
+      const tokenData = (await tokenRes.json()) as { pairs?: DexScreenerPair[] | null };
+      if (Array.isArray(tokenData.pairs)) pairs = tokenData.pairs;
+    }
+  }
+
+  if (pairs.length === 0) {
+    throw new Error(`No active DEX tokens found matching "${query}".`);
+  }
+
+  // Keep highest-liquidity pool per unique (chainId + baseToken.address)
+  const deduped = new Map<string, DexScreenerPair>();
+  const sortedPairs = [...pairs].sort(
+    (a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0)
+  );
+
+  for (const pair of sortedPairs) {
+    const addr = pair.baseToken?.address;
+    if (!addr) continue;
+    const key = `${pair.chainId.toLowerCase()}:${addr.toLowerCase()}`;
+    if (!deduped.has(key)) {
+      deduped.set(key, pair);
+    }
+    if (deduped.size >= 12) break;
+  }
+
+  return Array.from(deduped.values()).map((pair) =>
+    buildReportFromPair(pair, pair.baseToken.address, 'live')
+  );
+}
+
 // Deterministic hash helper for realistic Wallet PnL Intelligence
 function hashString(input: string): number {
   let hash = 2166136261;

@@ -60,7 +60,7 @@ export default function BuybackBurnTab({
               $NXC Token Supply &amp; Autonomous Burn Vault
             </h2>
             <p className="mt-0.5 text-xs sm:text-sm text-slate-400">
-              NexaCore AI ($NXC) on Solana · Fixed 1,000,000,000 Supply
+              NexaCore AI ($NXC) on Solana · Fixed 5,000,000,000 (500 Crore / 5B) Supply
             </p>
           </div>
 
@@ -109,31 +109,31 @@ export default function BuybackBurnTab({
             <span>Total Supply</span>
           </div>
           <div className="mt-1.5 font-mono text-lg sm:text-xl font-bold text-white">
-            1,000,000,000 $NXC
+            5,000,000,000 $NXC
           </div>
-          <div className="mt-0.5 text-xs text-slate-400">NexaCore AI ($NXC) on Solana</div>
+          <div className="mt-0.5 text-xs text-slate-400">500 Crore / 5B $NXC on Solana</div>
         </div>
 
         <div className="rounded-xl border border-cyan-500/30 bg-[#0B121F] p-4">
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <ShieldCheck className="h-4 w-4 text-cyan-400 shrink-0" aria-hidden="true" />
-            <span>Liquidity Pool &amp; Fair Launch</span>
+            <span>Public Liquidity Pool</span>
           </div>
           <div className="mt-1.5 font-mono text-lg sm:text-xl font-bold text-cyan-300">
-            80% (800,000,000)
+            80% (4,000,000,000)
           </div>
-          <div className="mt-0.5 text-xs text-slate-400">800,000,000 $NXC — Burned LP / Locked</div>
+          <div className="mt-0.5 text-xs text-slate-400">400 Crore / 4B $NXC — Burned LP / Locked</div>
         </div>
 
         <div className="rounded-xl border border-emerald-500/30 bg-[#0B121F] p-4">
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <Lock className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
-            <span>Creator &amp; Dev Allocation</span>
+            <span>Creator / Growth Allocation</span>
           </div>
           <div className="mt-1.5 font-mono text-lg sm:text-xl font-bold text-emerald-300">
-            20% (200,000,000)
+            20% (1,000,000,000)
           </div>
-          <div className="mt-0.5 text-xs text-slate-400">200,000,000 $NXC — 12-Month Vesting Lock</div>
+          <div className="mt-0.5 text-xs text-slate-400">100 Crore / 1B $NXC — 12-Month Vesting Lock</div>
         </div>
 
         <div className="rounded-xl border border-emerald-500/30 bg-[#0B121F] p-4">
@@ -165,15 +165,15 @@ export default function BuybackBurnTab({
           <div className="space-y-3.5">
             {[
               {
-                label: 'Liquidity Pool & Public Fair Launch (80%)',
+                label: 'Public Liquidity Pool (80%)',
                 pct: 80,
-                amount: '800,000,000 $NXC — Burned LP / Locked',
+                amount: '4,000,000,000 (400 Crore / 4B $NXC)',
                 color: 'bg-cyan-400',
               },
               {
-                label: 'Creator & Development Allocation (20%)',
+                label: 'Creator / Growth Allocation (20%)',
                 pct: 20,
-                amount: '200,000,000 $NXC — 12-Month Vesting Lock',
+                amount: '1,000,000,000 (100 Crore / 1B $NXC)',
                 color: 'bg-emerald-400',
               },
             ].map((item) => (
