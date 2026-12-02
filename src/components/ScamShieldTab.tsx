@@ -329,18 +329,25 @@ export default function ScamShieldTab({
               )}
 
               {quickBuyReceipt &&
+                quickBuyReceipt.txHash &&
                 quickBuyReceipt.tokenAddress.toLowerCase() === report.address.toLowerCase() && (
                   <div className="mt-3 rounded-lg border border-emerald-400/50 bg-[#061312] p-3 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-emerald-300">
                       <span className="inline-flex items-center gap-1.5">
                         <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        Confirmed · {quickBuyReceipt.solAmount} SOL → ~
+                        Confirmed On-Chain · {quickBuyReceipt.solAmount} SOL → ~
                         {quickBuyReceipt.estimatedTokens.toLocaleString(undefined, { maximumFractionDigits: 2 })}{' '}
                         {quickBuyReceipt.tokenSymbol}
                       </span>
-                      <span className="font-mono text-[11px] text-cyan-300">
-                        TX: {shortenAddress(quickBuyReceipt.txHash, 8, 6)}
-                      </span>
+                      <a
+                        href={`https://solscan.io/tx/${quickBuyReceipt.txHash}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-mono text-[11px] text-cyan-300 hover:text-cyan-200 underline"
+                      >
+                        Solscan TX: {shortenAddress(quickBuyReceipt.txHash, 8, 6)}
+                        <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      </a>
                     </div>
                   </div>
                 )}

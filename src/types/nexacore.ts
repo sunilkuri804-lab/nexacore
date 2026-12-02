@@ -176,7 +176,7 @@ export interface AutoTradeLogEntry {
 
 export interface QuickBuyReceipt {
   txHash: string;
-  mode: 'onchain' | 'demo';
+  mode: 'onchain';
   routeLabel: string;
   solAmount: number;
   tokenSymbol: string;
@@ -193,6 +193,7 @@ export interface QuickBuyReceipt {
 export interface SolanaBrowserProvider {
   isPhantom?: boolean;
   isSolflare?: boolean;
+  isConnected?: boolean;
   publicKey?: { toString: () => string };
   connect: (opts?: { onlyIfTrusted?: boolean }) => Promise<{ publicKey: { toString: () => string } }>;
   disconnect?: () => Promise<void>;

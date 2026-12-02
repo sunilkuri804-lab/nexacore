@@ -1,6 +1,7 @@
 import {
   ArrowDownUp,
   CheckCircle2,
+  ExternalLink,
   Flame,
   RefreshCw,
   ShieldCheck,
@@ -9,7 +10,6 @@ import { useEffect, useState } from 'react';
 import {
   CREATOR_EVM_WALLET,
   CREATOR_SOL_WALLET,
-  PayAsset,
   SWAP_ASSETS,
   SWAP_TARGETS,
   SwapTargetConfig,
@@ -19,7 +19,6 @@ import { shortenAddress } from '../utils/securityEngine';
 import {
   executeJupiterV1Swap,
   fetchLiveSwapTokenPrices,
-  payCreatorFeeViaWallet,
 } from '../utils/web3Wallet';
 
 interface AllChainSwapTabProps {
@@ -27,6 +26,7 @@ interface AllChainSwapTabProps {
   prefillToken?: SwapTargetConfig | null;
   onSwapSuccess: (nxcReceived: number, burnedUsd: number) => void;
   onFeeApproved: () => void;
+  onWalletConnected?: (address: string) => void;
 }
 
 export default function AllChainSwapTab({
@@ -34,11 +34,12 @@ export default function AllChainSwapTab({
   prefillToken,
   onSwapSuccess,
   onFeeApproved,
+  onWalletConnected,
 }: AllChainSwapTabProps) {
   const [fromSymbol, setFromSymbol] = useState('SOL');
   const [toSymbol, setToSymbol] = useState('BONK');
   const [amountIn, setAmountIn] = useState('1.5');
-  const [slippage, setSlippage] = useState('0.5%');
+  const [slippage, setSlippage] = useState('1.0%');
   const [isSellMode, setIsSellMode] = useState(false);
   const [livePrices, setLivePrices] = useState<Record<string, number>>({});
   const [isRefreshingQuote, setIsRefreshingQuote] = useState(false);
@@ -144,6 +145,7 @@ export default function AllChainSwapTab({
   const handleExecuteSwap = async () => {
     if (numericIn <= 0 || isExecutingSwap) return;
     setSwapError(null);
+    setTxReceipt(null);
     setIsExecutingSwap(true);
 
     const paidSummary = `${numericIn} ${fromAsset.symbol}`;
@@ -151,41 +153,21 @@ export default function AllChainSwapTab({
     const nxcReceived = toAsset.symbol === 'NXC' ? Math.round(estimatedOut) : 0;
 
     try {
-      // Real Phantom on-chain Solana Buy/Sell via Jupiter lite-api v1 + VersionedTransaction.deserialize(Uint8Array)
-      if (isSolanaRoute && wallet && !wallet.isDemo && wallet.provider === 'phantom') {
-        const slippageBps = slippage === '1.0%' ? 100 : 50;
-        const jupRes = await executeJupiterV1Swap({
-          inputMint: fromAsset.contractAddress,
-          outputMint: toAsset.contractAddress,
-          amountUi: numericIn,
-          slippageBps,
-          wallet,
-        });
-        setTxReceipt({
-          hash: jupRes.txHash,
-          paid: paidSummary,
-          received: receivedSummary,
-          burnUsd: `$${buybackBurnUsd.toFixed(2)}`,
-        });
-        onFeeApproved();
-        onSwapSuccess(nxcReceived, buybackBurnUsd);
-        return;
+      if (!isSolanaRoute) {
+        throw new Error('Select a Solana token pair for Solana Mainnet Phantom execution.');
       }
-
-      const assetKey: PayAsset =
-        fromAsset.symbol === 'SOL' ||
-        fromAsset.symbol === 'ETH' ||
-        fromAsset.symbol === 'BNB' ||
-        fromAsset.symbol === 'USDC'
-          ? (fromAsset.symbol as PayAsset)
-          : isSolanaRoute
-          ? 'SOL'
-          : 'ETH';
-      const feeNative = Math.max(0.00005, numericIn * 0.005).toFixed(6);
-
-      const res = await payCreatorFeeViaWallet(assetKey, wallet, feeNative);
+      const slippageBps = slippage === '0.5%' ? 50 : 100;
+      const jupRes = await executeJupiterV1Swap({
+        inputMint: fromAsset.contractAddress,
+        outputMint: toAsset.contractAddress,
+        amountUi: numericIn,
+        slippageBps,
+      });
+      if (!wallet && onWalletConnected) {
+        onWalletConnected(jupRes.walletAddress);
+      }
       setTxReceipt({
-        hash: res.txHash,
+        hash: jupRes.txHash,
         paid: paidSummary,
         received: receivedSummary,
         burnUsd: `$${buybackBurnUsd.toFixed(2)}`,
@@ -405,14 +387,22 @@ export default function AllChainSwapTab({
           )}
         </div>
 
-        {txReceipt && (
+        {txReceipt && txReceipt.hash && (
           <div className="mt-4 rounded-lg border border-emerald-500/40 bg-emerald-950/20 p-4 text-xs">
             <div className="flex items-center gap-2 font-semibold text-emerald-300">
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              Swap Fee Confirmed · {txReceipt.paid} → {txReceipt.received}
+              Swap Confirmed On-Chain · {txReceipt.paid} → {txReceipt.received}
             </div>
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 font-mono text-slate-300">
-              <span className="truncate max-w-[260px]">TX: {txReceipt.hash}</span>
+              <a
+                href={`https://solscan.io/tx/${txReceipt.hash}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline"
+              >
+                Solscan TX: {shortenAddress(txReceipt.hash, 8, 6)}
+                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+              </a>
               <span className="text-cyan-300">{txReceipt.burnUsd} queued for 99% Permanent Burn</span>
             </div>
           </div>

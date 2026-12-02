@@ -21,7 +21,6 @@ import {
 import { analyzeTokenAddress } from './utils/securityEngine';
 import {
   connectRealSolanaWallet,
-  connectSolanaWithMobileFallback,
   executeJupiterQuickBuy,
   getPhantomProvider,
 } from './utils/web3Wallet';
@@ -122,12 +121,9 @@ export default function App() {
     setIsWalletModalOpen(true);
   };
 
-  const runQuickBuySwap = async (
-    report: TokenSecurityReport,
-    solAmount: number,
-    activeWallet: ConnectedWallet | null
-  ) => {
+  const runQuickBuySwap = async (report: TokenSecurityReport, solAmount: number) => {
     setQuickBuyError(null);
+    setQuickBuyReceipt(null);
     setQuickBuyLoadingAmount(solAmount);
     try {
       const receipt = await executeJupiterQuickBuy({
@@ -136,8 +132,21 @@ export default function App() {
         tokenPriceUsd: report.priceUsd > 0 ? report.priceUsd : 0.01,
         chainId: report.chainId,
         solAmount,
-        wallet: activeWallet,
       });
+      const provider = getPhantomProvider();
+      const connectedAddress = provider?.publicKey?.toString();
+      if (!wallet && connectedAddress) {
+        setWallet({
+          provider: 'phantom',
+          providerName: provider?.isPhantom ? 'Phantom' : 'Solana Wallet',
+          address: connectedAddress,
+          chainLabel: 'Solana Mainnet',
+          nxcBalance: 0,
+          isVipHolder: false,
+          isDemo: false,
+          connectionMode: 'extension',
+        });
+      }
       setQuickBuyReceipt(receipt);
       setTotalBurnedUsdSession((prev) => prev + receipt.burnUsd);
     } catch (err) {
@@ -150,28 +159,7 @@ export default function App() {
   };
 
   const handleQuickBuyAmount = async (report: TokenSecurityReport, solAmount: number) => {
-    setQuickBuyError(null);
-    if (wallet) {
-      await runQuickBuySwap(report, solAmount, wallet);
-      return;
-    }
-
-    if (getPhantomProvider()) {
-      try {
-        const connected = await connectSolanaWithMobileFallback();
-        setWallet(connected);
-        await runQuickBuySwap(report, solAmount, connected);
-        return;
-      } catch (err) {
-        setQuickBuyError(
-          err instanceof Error ? err.message : 'Unable to connect Phantom for Quick-Buy.'
-        );
-        return;
-      }
-    }
-
-    setPendingQuickBuy({ report, solAmount });
-    setIsWalletModalOpen(true);
+    await runQuickBuySwap(report, solAmount);
   };
 
   const handleConnectRealWallet = (connected: ConnectedWallet) => {
@@ -179,7 +167,7 @@ export default function App() {
     if (pendingQuickBuy) {
       const { report, solAmount } = pendingQuickBuy;
       setPendingQuickBuy(null);
-      void runQuickBuySwap(report, solAmount, connected);
+      void runQuickBuySwap(report, solAmount);
     }
   };
 
@@ -201,9 +189,7 @@ export default function App() {
 
     setWallet(demoWallet);
     if (pendingQuickBuy) {
-      const { report, solAmount } = pendingQuickBuy;
       setPendingQuickBuy(null);
-      void runQuickBuySwap(report, solAmount, demoWallet);
     }
   };
 
@@ -339,6 +325,18 @@ export default function App() {
               wallet={wallet}
               prefillToken={prefillSwapToken}
               onFeeApproved={() => {}}
+              onWalletConnected={(address) => {
+                setWallet({
+                  provider: 'phantom',
+                  providerName: 'Phantom',
+                  address,
+                  chainLabel: 'Solana Mainnet',
+                  nxcBalance: 0,
+                  isVipHolder: false,
+                  isDemo: false,
+                  connectionMode: 'extension',
+                });
+              }}
               onSwapSuccess={(nxcReceived, burnedUsd) => {
                 setTotalBurnedUsdSession((prev) => prev + burnedUsd);
                 if (nxcReceived > 0) {
