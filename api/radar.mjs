@@ -45,6 +45,7 @@ export default async function handler(req, res) {
     const status = score >= 80 ? "LOW RISK - VERIFIED" : "MODERATE - DYOR";
     const site = "nexacore-ten-omega" + ".vercel.app";
     const buyUrl = `https://${site}/?buy=${mint}`;
+    const tgLink = "https://" + "t.me/NexaCoreAlerts";
 
     const cardCfg = JSON.stringify({
       type: "doughnut",
@@ -112,24 +113,35 @@ export default async function handler(req, res) {
 
         const enc = new TextEncoder();
         const buildRecord = (prefixText, replyRef) => {
-          const fullText = prefixText + buyUrl;
-          const bStart = enc.encode(prefixText).length;
-          const bEnd = enc.encode(fullText).length;
+          const midText = "\n📡 24/7 Alerts: ";
+          const fullText = prefixText + buyUrl + midText + tgLink;
+
+          const buyStart = enc.encode(prefixText).length;
+          const buyEnd = enc.encode(prefixText + buyUrl).length;
+          const tgStart = enc.encode(prefixText + buyUrl + midText).length;
+          const tgEnd = enc.encode(fullText).length;
+
           const rec = {
             text: fullText,
             createdAt: new Date().toISOString(),
-            facets: Array.of({
-              index: { byteStart: bStart, byteEnd: bEnd },
-              features: Array.of({ $type: "app.bsky.richtext.facet#link", uri: buyUrl })
-            })
+            facets: Array.of(
+              {
+                index: { byteStart: buyStart, byteEnd: buyEnd },
+                features: Array.of({ $type: "app.bsky.richtext.facet#link", uri: buyUrl })
+              },
+              {
+                index: { byteStart: tgStart, byteEnd: tgEnd },
+                features: Array.of({ $type: "app.bsky.richtext.facet#link", uri: tgLink })
+              }
+            )
           };
           if (embedObj) rec.embed = embedObj;
           if (replyRef) rec.reply = replyRef;
           return rec;
         };
 
-        // 1. Main Timeline Post with Image + Clickable Link
-        const mainPrefix = `🛡️ NexaCore AI (${chain}) Scan: $${sym}\n• Safety Score: ${score}/100 (${status})\n• Liquidity: $${liq} | MCap: $${fdv}\n\nLive Chart & Safe Buy 👇\n`;
+        // 1. Main Timeline Post with Image + Website Link + Telegram Link
+        const mainPrefix = `🛡️ NexaCore AI (${chain}) Scan: $${sym}\n• Score: ${score}/100 (${status})\n• Liq: $${liq} | MCap: $${fdv}\n\n⚡ Scan & Buy: `;
         const pRes = await fetch("https://" + "bsky.social/xrpc/com.atproto.repo.createRecord", {
           method: "POST",
           headers: authHeader,
@@ -141,7 +153,7 @@ export default async function handler(req, res) {
         });
         bskyPostData = await pRes.json();
 
-        // 2. Fast First Reply on the Latest Fresh Crypto Post
+        // 2. Fast First Reply with Image + Website Link + Telegram Link
         try {
           const q = encodeURIComponent(`$${sym}`);
           let searchRes = await fetch("https://" + `public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=${q}&sort=latest&limit=10`);
@@ -162,7 +174,7 @@ export default async function handler(req, res) {
               root: { uri: rootRef.uri, cid: rootRef.cid },
               parent: { uri: target.uri, cid: target.cid }
             };
-            const replyPrefix = `🛡️ Auto AI Safety Audit ($${sym} on ${chain}):\n• Security Score: ${score}/100 (${status})\n• Liquidity: $${liq}\n\nVerify chart & rug-check before buying 👇\n`;
+            const replyPrefix = `🛡️ AI Audit ($${sym} on ${chain}): ${score}/100 (${status}) | Liq: $${liq}\n\n⚡ Check Chart: `;
             const rRes = await fetch("https://" + "bsky.social/xrpc/com.atproto.repo.createRecord", {
               method: "POST",
               headers: authHeader,
