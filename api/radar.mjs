@@ -1,4 +1,4 @@
-export default async function handler(req, res) {
+rt default async function handler(req, res) {
   try {
     const { token, chat, bsky_user, bsky_pass } = req.query;
     if (!token || !chat) {
