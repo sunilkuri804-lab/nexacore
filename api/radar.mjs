@@ -1,6 +1,6 @@
 export default async function handler(req, res) {
   try {
-    const { token, chat } = req.query;
+    const { token, chat, bsky_user, bsky_pass } = req.query;
     if (!token || !chat) {
       return res.status(400).json({ ok: false, error: "Missing token or chat" });
     }
@@ -77,7 +77,31 @@ export default async function handler(req, res) {
       body: JSON.stringify({ chat_id: chat, photo: photoUrl, caption: caption })
     });
     const tgData = await tgRes.json();
-    return res.status(200).json(tgData);
+
+    let bskyData = { skipped: true };
+    if (bsky_user && bsky_pass) {
+      const sRes = await fetch("https://" + "bsky.social/xrpc/com.atproto.server.createSession", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier: bsky_user, password: bsky_pass })
+      });
+      const session = await sRes.json();
+      if (session.accessJwt) {
+        const bText = `🛡️ NexaCore AI (${chain}) Scan: $${sym}\n• Safety Score: ${score}/100 (${status})\n• Liquidity: $${liq} | MCap: $${fdv}\n\nLive Chart & Safe Buy 👇\nhttps://${site}/?buy=${mint}`;
+        const pRes = await fetch("https://" + "bsky.social/xrpc/com.atproto.repo.createRecord", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": "Bearer " + session.accessJwt },
+          body: JSON.stringify({
+            repo: session.did,
+            collection: "app.bsky.feed.post",
+            record: { text: bText, createdAt: new Date().toISOString() }
+          })
+        });
+        bskyData = await pRes.json();
+      }
+    }
+
+    return res.status(200).json({ telegram: tgData, bluesky: bskyData });
   } catch (e) {
     return res.status(500).json({ ok: false, error: String(e) });
   }
