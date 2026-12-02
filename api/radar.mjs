@@ -1,4 +1,4 @@
-rt default async function handler(req, res) {
+export default async function handler(req, res) {
   try {
     const { token, chat, bsky_user, bsky_pass } = req.query;
     if (!token || !chat) {
@@ -15,7 +15,8 @@ rt default async function handler(req, res) {
 
     try {
       const boostRes = await fetch("https://" + "api.dexscreener" + ".com/token-boosts/latest/v1", {
-        headers: { "User-Agent": "Mozilla/5.0" }
+        headers: { "User-Agent": "Mozilla/5.0" },
+        signal: AbortSignal.timeout(3000)
       });
       const boosts = await boostRes.json();
       const list = Array.isArray(boosts) ? boosts : Object.values(boosts || {});
@@ -25,7 +26,9 @@ rt default async function handler(req, res) {
       if (item && item.tokenAddress) {
         mint = item.tokenAddress;
         chain = String(item.chainId).toUpperCase();
-        const pairRes = await fetch("https://" + "api.dexscreener" + ".com/latest/dex/tokens/" + mint);
+        const pairRes = await fetch("https://" + "api.dexscreener" + ".com/latest/dex/tokens/" + mint, {
+          signal: AbortSignal.timeout(3000)
+        });
         const pairJson = await pairRes.json();
         const pairs = Array.isArray(pairJson.pairs) ? pairJson.pairs : Object.values(pairJson.pairs || {});
         const top = pairs.at(0);
@@ -70,6 +73,7 @@ rt default async function handler(req, res) {
     });
     const photoUrl = "https://" + "quickchart.io/chart?backgroundColor=%23090d16&width=800&height=420&c=" + encodeURIComponent(cardCfg);
 
+    // 1. TELEGRAM POST (WITH IMAGE CARD)
     const caption = `🚨 NEXACORE AI 24/7 MULTI-CHAIN RADAR 🚨\n\n🪙 Token: $${sym} (${fullName})\n⛓️ Chain: ${chain}\n🛡️ AI Safety Score: ${score}/100 (${status})\n💵 Live Price: $${price}\n💧 Liquidity: $${liq}\n📊 Market Cap: $${fdv}\n\n⚡ Live Chart, Audit & 0.5% Safe Buy:\n👉 ${buyUrl}`;
 
     const tgUrl = "https://" + "api.telegram" + ".org/bot" + token + "/sendPhoto";
@@ -95,7 +99,7 @@ rt default async function handler(req, res) {
         const authHeader = { "Content-Type": "application/json", "Authorization": "Bearer " + session.accessJwt };
         let embedObj = undefined;
         try {
-          const imgRes = await fetch(photoUrl);
+          const imgRes = await fetch(photoUrl, { signal: AbortSignal.timeout(3000) });
           const imgBuf = await imgRes.arrayBuffer();
           const upRes = await fetch("https://" + "bsky.social/xrpc/com.atproto.repo.uploadBlob", {
             method: "POST",
@@ -140,7 +144,7 @@ rt default async function handler(req, res) {
           return rec;
         };
 
-        // 1. Main Timeline Post with Image + Website Link + Telegram Link
+        // 2. BLUESKY MAIN POST (WITH IMAGE + BOTH CLICKABLE LINKS)
         const mainPrefix = `🛡️ NexaCore AI (${chain}) Scan: $${sym}\n• Score: ${score}/100 (${status})\n• Liq: $${liq} | MCap: $${fdv}\n\n⚡ Scan & Buy: `;
         const pRes = await fetch("https://" + "bsky.social/xrpc/com.atproto.repo.createRecord", {
           method: "POST",
@@ -153,20 +157,15 @@ rt default async function handler(req, res) {
         });
         bskyPostData = await pRes.json();
 
-        // 2. Fast First Reply with Image + Website Link + Telegram Link
+        // 3. BLUESKY FAST REPLY (SINGLE FAST CALL, NO LOOP)
         try {
-          const q = encodeURIComponent(`$${sym}`);
-          let searchRes = await fetch("https://" + `public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=${q}&sort=latest&limit=10`);
-          let searchJson = await searchRes.json();
-          let found = Array.isArray(searchJson.posts) ? searchJson.posts : Object.values(searchJson.posts || {});
-          let target = found.find(p => p && p.author?.did !== session.did && (p.replyCount || 0) === 0);
-
-          if (!target) {
-            searchRes = await fetch("https://" + `public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=solana%20memecoin&sort=latest&limit=10`);
-            searchJson = await searchRes.json();
-            found = Array.isArray(searchJson.posts) ? searchJson.posts : Object.values(searchJson.posts || {});
-            target = found.find(p => p && p.author?.did !== session.did && (p.replyCount || 0) === 0);
-          }
+          const searchRes = await fetch("https://" + "public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=solana&sort=latest&limit=8", {
+            signal: AbortSignal.timeout(2500)
+          });
+          const searchJson = await searchRes.json();
+          const found = Array.isArray(searchJson.posts) ? searchJson.posts : Object.values(searchJson.posts || {});
+          const target = found.find(p => p && p.author?.did !== session.did && (p.replyCount || 0) === 0)
+                      || found.find(p => p && p.author?.did !== session.did);
 
           if (target && target.uri && target.cid) {
             const rootRef = target.record?.reply?.root || { uri: target.uri, cid: target.cid };
@@ -186,11 +185,13 @@ rt default async function handler(req, res) {
             });
             bskyReplyData = await rRes.json();
           }
-        } catch (_) {}
+        } catch (re) {
+          bskyReplyData = { error: String(re) };
+        }
       }
     }
 
-    return res.status(200).json({ telegram: tgData, blueskyPost: bskyPostData, blueskyFirstReply: bskyReplyData });
+    return res.status(200).json({ telegram: tgData, blueskyPost: bskyPostData, blueskyReply: bskyReplyData });
   } catch (e) {
     return res.status(500).json({ ok: false, error: String(e) });
   }
