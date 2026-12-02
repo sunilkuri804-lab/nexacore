@@ -211,6 +211,7 @@ declare global {
   interface Window {
     phantom?: {
       solana?: SolanaBrowserProvider;
+      ethereum?: EvmBrowserProvider;
     };
     solana?: SolanaBrowserProvider;
     solflare?: SolanaBrowserProvider;

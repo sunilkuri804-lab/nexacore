@@ -913,3 +913,385 @@ export async function discoverLiveSolana90PlusTokens(
     .filter((r): r is TokenSecurityReport => Boolean(r) && r!.safetyScore >= minScore)
     .sort((a, b) => b.safetyScore - a.safetyScore);
 }
+
+export interface MultiChainMeta {
+  key: 'solana' | 'ethereum' | 'bsc' | 'base' | 'arbitrum' | 'polygon';
+  badge: string;
+  label: string;
+  dexSlug: string;
+  isSolana: boolean;
+  lifiChainId: number;
+  evmHexChainId?: string;
+  nativeSymbol: 'SOL' | 'ETH' | 'BNB' | 'POL';
+  nativeDecimals: number;
+  explorerTxBase: string;
+}
+
+export function getMultiChainMeta(rawChainId?: string): MultiChainMeta {
+  const c = (rawChainId || 'solana').toLowerCase();
+  if (c.includes('eth')) {
+    return {
+      key: 'ethereum',
+      badge: 'ETH',
+      label: 'Ethereum',
+      dexSlug: 'ethereum',
+      isSolana: false,
+      lifiChainId: 1,
+      evmHexChainId: '0x1',
+      nativeSymbol: 'ETH',
+      nativeDecimals: 18,
+      explorerTxBase: 'https://etherscan.io/tx/',
+    };
+  }
+  if (c.includes('bsc') || c.includes('bnb')) {
+    return {
+      key: 'bsc',
+      badge: 'BSC',
+      label: 'BNB Smart Chain',
+      dexSlug: 'bsc',
+      isSolana: false,
+      lifiChainId: 56,
+      evmHexChainId: '0x38',
+      nativeSymbol: 'BNB',
+      nativeDecimals: 18,
+      explorerTxBase: 'https://bscscan.com/tx/',
+    };
+  }
+  if (c.includes('base')) {
+    return {
+      key: 'base',
+      badge: 'BASE',
+      label: 'Base',
+      dexSlug: 'base',
+      isSolana: false,
+      lifiChainId: 8453,
+      evmHexChainId: '0x2105',
+      nativeSymbol: 'ETH',
+      nativeDecimals: 18,
+      explorerTxBase: 'https://basescan.org/tx/',
+    };
+  }
+  if (c.includes('arb')) {
+    return {
+      key: 'arbitrum',
+      badge: 'ARB',
+      label: 'Arbitrum',
+      dexSlug: 'arbitrum',
+      isSolana: false,
+      lifiChainId: 42161,
+      evmHexChainId: '0xa4b1',
+      nativeSymbol: 'ETH',
+      nativeDecimals: 18,
+      explorerTxBase: 'https://arbiscan.io/tx/',
+    };
+  }
+  if (c.includes('poly') || c.includes('matic')) {
+    return {
+      key: 'polygon',
+      badge: 'POLY',
+      label: 'Polygon',
+      dexSlug: 'polygon',
+      isSolana: false,
+      lifiChainId: 137,
+      evmHexChainId: '0x89',
+      nativeSymbol: 'POL',
+      nativeDecimals: 18,
+      explorerTxBase: 'https://polygonscan.com/tx/',
+    };
+  }
+  return {
+    key: 'solana',
+    badge: 'SOL',
+    label: 'Solana',
+    dexSlug: 'solana',
+    isSolana: true,
+    lifiChainId: 1151111081099710,
+    nativeSymbol: 'SOL',
+    nativeDecimals: 9,
+    explorerTxBase: 'https://solscan.io/tx/',
+  };
+}
+
+export function getEvmProvider() {
+  if (typeof window === 'undefined') return undefined;
+  return window.ethereum || window.phantom?.ethereum;
+}
+
+const EVM_NATIVE_ZERO = '0x0000000000000000000000000000000000000000';
+
+export async function fetchEvmNativeBalance(address: string): Promise<number> {
+  const provider = getEvmProvider();
+  if (!provider || !address.startsWith('0x')) return 0;
+  try {
+    const hexBal = (await provider.request({
+      method: 'eth_getBalance',
+      params: [address, 'latest'],
+    })) as string;
+    const wei = BigInt(hexBal || '0x0');
+    return Number(wei) / 1e18;
+  } catch {
+    return 0;
+  }
+}
+
+export async function fetchEvmErc20DecimalsAndBalance(
+  ownerAddress: string,
+  tokenAddress: string
+): Promise<{ uiAmount: number; decimals: number; rawBalance: bigint }> {
+  const provider = getEvmProvider();
+  if (!provider || !ownerAddress.startsWith('0x') || !tokenAddress.startsWith('0x')) {
+    return { uiAmount: 0, decimals: 18, rawBalance: BigInt(0) };
+  }
+  try {
+    const paddedOwner = ownerAddress.toLowerCase().replace('0x', '').padStart(64, '0');
+    const [balHex, decHex] = (await Promise.all([
+      provider.request({
+        method: 'eth_call',
+        params: [{ to: tokenAddress, data: `0x70a08231${paddedOwner}` }, 'latest'],
+      }),
+      provider
+        .request({
+          method: 'eth_call',
+          params: [{ to: tokenAddress, data: '0x313ce567' }, 'latest'],
+        })
+        .catch(() => '0x12'),
+    ])) as [string, string];
+
+    const decimals = Math.min(18, Math.max(0, Number.parseInt(decHex || '0x12', 16) || 18));
+    const rawBalance = BigInt(balHex || '0x0');
+    const uiAmount = Number(rawBalance) / 10 ** decimals;
+    return { uiAmount, decimals, rawBalance };
+  } catch {
+    return { uiAmount: 0, decimals: 18, rawBalance: BigInt(0) };
+  }
+}
+
+function decimalToBaseUnits(amountUi: number, decimals: number): string {
+  const safe = Math.max(0, amountUi);
+  const fixed = safe.toFixed(Math.min(decimals, 12));
+  const [whole, frac = ''] = fixed.split('.');
+  const fracPadded = frac.padEnd(decimals, '0').slice(0, decimals);
+  const raw = BigInt(whole || '0') * BigInt(10) ** BigInt(decimals) + BigInt(fracPadded || '0');
+  return raw > BigInt(0) ? raw.toString() : '1';
+}
+
+export async function executeMultiChainSwap(params: {
+  chainId: string;
+  tokenAddress: string;
+  tokenSymbol: string;
+  side: 'buy' | 'sell';
+  amountUi: number;
+}): Promise<{
+  txHash: string;
+  explorerUrl: string;
+  routeLabel: string;
+  walletAddress: string;
+}> {
+  const { chainId, tokenAddress, tokenSymbol, side, amountUi } = params;
+  const meta = getMultiChainMeta(chainId);
+
+  if (meta.isSolana) {
+    const res = await executeJupiterV1Swap({
+      inputMint: side === 'buy' ? SOL_WRAPPED_MINT : tokenAddress,
+      outputMint: side === 'buy' ? tokenAddress : SOL_WRAPPED_MINT,
+      amountUi,
+      slippageBps: 100,
+    });
+    return {
+      txHash: res.txHash,
+      explorerUrl: `${meta.explorerTxBase}${res.txHash}`,
+      routeLabel: res.routeLabel,
+      walletAddress: res.walletAddress,
+    };
+  }
+
+  // Real EVM Multi-Chain Swap via window.ethereum / Phantom EVM + LI.FI Quote
+  const evmProvider = getEvmProvider();
+  if (!evmProvider) {
+    throw new Error(
+      `No EVM wallet detected for ${meta.label}. Connect MetaMask or Phantom Multi-Chain.`
+    );
+  }
+
+  const accounts = (await evmProvider.request({ method: 'eth_requestAccounts' })) as string[];
+  const userAddress = accounts?.[0];
+  if (!userAddress) {
+    throw new Error('EVM wallet connection cancelled.');
+  }
+
+  if (meta.evmHexChainId) {
+    try {
+      await evmProvider.request({
+        method: 'wallet_switchEthereumChain',
+        params: [{ chainId: meta.evmHexChainId }],
+      });
+    } catch {
+      throw new Error(`Please switch your wallet network to ${meta.label} (${meta.badge}).`);
+    }
+  }
+
+  const fromToken = side === 'buy' ? EVM_NATIVE_ZERO : tokenAddress;
+  const toToken = side === 'buy' ? tokenAddress : EVM_NATIVE_ZERO;
+
+  let fromDecimals = meta.nativeDecimals;
+  if (side === 'buy') {
+    const nativeBal = await fetchEvmNativeBalance(userAddress);
+    if (nativeBal <= 0 || nativeBal < amountUi + 0.0005) {
+      throw new Error(
+        `Insufficient ${meta.nativeSymbol} balance on ${meta.label} (have ${nativeBal.toFixed(4)} ${meta.nativeSymbol}).`
+      );
+    }
+  } else {
+    const erc = await fetchEvmErc20DecimalsAndBalance(userAddress, tokenAddress);
+    fromDecimals = erc.decimals;
+    if (erc.uiAmount <= 0 || erc.uiAmount < amountUi * 0.999) {
+      throw new Error(`Insufficient ${tokenSymbol} balance on ${meta.label}.`);
+    }
+  }
+
+  const fromAmountBase = decimalToBaseUnits(amountUi, fromDecimals);
+  const quoteUrl = `https://li.quest/v1/quote?fromChain=${meta.lifiChainId}&toChain=${
+    meta.lifiChainId
+  }&fromToken=${encodeURIComponent(fromToken)}&toToken=${encodeURIComponent(
+    toToken
+  )}&fromAmount=${fromAmountBase}&fromAddress=${encodeURIComponent(
+    userAddress
+  )}&slippage=0.01`;
+
+  const qRes = await fetch(quoteUrl);
+  if (!qRes.ok) {
+    throw new Error(`DEX router quote unavailable for ${tokenSymbol} on ${meta.label}.`);
+  }
+  const quoteJson = (await qRes.json()) as {
+    tool?: string;
+    estimate?: { approvalAddress?: string };
+    transactionRequest?: {
+      to?: string;
+      data?: string;
+      value?: string;
+      gasLimit?: string;
+    };
+  };
+
+  if (!quoteJson.transactionRequest?.to || !quoteJson.transactionRequest?.data) {
+    throw new Error(`No executable swap route found for ${tokenSymbol} on ${meta.label}.`);
+  }
+
+  // Handle ERC-20 allowance approval before selling token if needed
+  if (side === 'sell' && quoteJson.estimate?.approvalAddress) {
+    const spender = quoteJson.estimate.approvalAddress.toLowerCase().replace('0x', '').padStart(64, '0');
+    const ownerPad = userAddress.toLowerCase().replace('0x', '').padStart(64, '0');
+    const allowanceHex = (await evmProvider.request({
+      method: 'eth_call',
+      params: [{ to: tokenAddress, data: `0xdd62ed3e${ownerPad}${spender}` }, 'latest'],
+    })) as string;
+    const currentAllowance = BigInt(allowanceHex || '0x0');
+    if (currentAllowance < BigInt(fromAmountBase)) {
+      const approveAmountHex = BigInt(fromAmountBase).toString(16).padStart(64, '0');
+      await evmProvider.request({
+        method: 'eth_sendTransaction',
+        params: [
+          {
+            from: userAddress,
+            to: tokenAddress,
+            data: `0x095ea7b3${spender}${approveAmountHex}`,
+          },
+        ],
+      });
+    }
+  }
+
+  const txHash = (await evmProvider.request({
+    method: 'eth_sendTransaction',
+    params: [
+      {
+        from: userAddress,
+        to: quoteJson.transactionRequest.to,
+        data: quoteJson.transactionRequest.data,
+        value: quoteJson.transactionRequest.value || '0x0',
+      },
+    ],
+  })) as string;
+
+  if (!txHash) {
+    throw new Error('Wallet did not return a transaction hash.');
+  }
+
+  return {
+    txHash,
+    explorerUrl: `${meta.explorerTxBase}${txHash}`,
+    routeLabel: `${meta.label} DEX (${quoteJson.tool || 'LI.FI Aggregator'})`,
+    walletAddress: userAddress,
+  };
+}
+
+const MULTI_CHAIN_SEED_TOKENS: Array<{ chain: 'solana' | 'ethereum' | 'bsc' | 'base' | 'auto'; address: string }> = [
+  { chain: 'solana', address: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263' }, // BONK (SOL)
+  { chain: 'solana', address: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm' }, // WIF (SOL)
+  { chain: 'ethereum', address: '0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599' }, // WBTC (BTC on ETH)
+  { chain: 'ethereum', address: '0x6982508145454Ce325dDbE47a25d4ec3d2311933' }, // PEPE (ETH)
+  { chain: 'base', address: '0x532f27101965dd16442E59d40670FaF5eBB142E4' }, // BRETT (BASE)
+  { chain: 'bsc', address: '0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82' }, // CAKE (BSC)
+];
+
+export async function discoverMultiChainTokens(
+  chainFilter: string,
+  minScore: number
+): Promise<TokenSecurityReport[]> {
+  const candidates = [...MULTI_CHAIN_SEED_TOKENS];
+
+  try {
+    const boostsRes = await fetch('https://api.dexscreener.com/token-boosts/top/v1');
+    if (boostsRes.ok) {
+      const boosts = (await boostsRes.json()) as Array<{
+        chainId?: string;
+        tokenAddress?: string;
+      }>;
+      if (Array.isArray(boosts)) {
+        for (const b of boosts) {
+          if (!b.chainId || !b.tokenAddress) continue;
+          const lower = b.chainId.toLowerCase();
+          if (
+            lower === 'solana' ||
+            lower === 'ethereum' ||
+            lower === 'bsc' ||
+            lower === 'base'
+          ) {
+            candidates.push({ chain: lower, address: b.tokenAddress });
+            if (candidates.length >= 14) break;
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore boost endpoint offline
+  }
+
+  const filteredSeeds =
+    chainFilter === 'ALL'
+      ? candidates
+      : candidates.filter((c) => {
+          const badge = getMultiChainMeta(c.chain).badge;
+          if (chainFilter === 'BTC') {
+            return c.address.toLowerCase() === '0x2260fac5e5542a773aa44fbcfedf7c193bc2c599';
+          }
+          return badge === chainFilter || c.chain.toUpperCase() === chainFilter;
+        });
+
+  const targetSeeds = filteredSeeds.length > 0 ? filteredSeeds : candidates;
+
+  const reports = await Promise.all(
+    targetSeeds.map(async (item) => {
+      try {
+        return await analyzeTokenAddress(item.address, item.chain);
+      } catch {
+        return null;
+      }
+    })
+  );
+
+  return reports
+    .filter((r): r is TokenSecurityReport => Boolean(r) && r!.safetyScore >= minScore)
+    .sort((a, b) => b.safetyScore - a.safetyScore);
+}
+
