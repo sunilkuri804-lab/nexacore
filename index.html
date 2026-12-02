@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>NexaCore AI ($NXC) — Autonomous Solana Scam Shield & Swap</title>
   <script src="https://unpkg.com"></script>
   <style>
@@ -17,40 +17,42 @@
       --danger: #ff4d6d;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background: var(--bg); color: var(--text); padding-bottom: 84px; }
+    html, body { width: 100%; overflow-x: hidden; background: var(--bg); color: var(--text); padding-bottom: 84px; }
     header {
-      position: sticky; top: 0; z-index: 50;
-      background: rgba(7, 11, 20, 0.92); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 50; width: 100%;
+      background: rgba(7, 11, 20, 0.95); backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border);
-      padding: 12px 16px; display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 6px;
     }
-    .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 16px; }
+    .brand { display: flex; align-items: center; gap: 5px; font-weight: 800; font-size: 14px; white-space: nowrap; }
     .brand span { color: var(--accent); }
-    .controls { display: flex; align-items: center; gap: 8px; }
+    .controls { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .lang-btn, .wallet-btn {
       border: 1px solid var(--border); background: var(--card); color: var(--text);
-      padding: 7px 11px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+      padding: 6px 9px; border-radius: 9px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap;
     }
     .wallet-btn { border-color: var(--accent); color: var(--accent); }
-    .container { max-width: 540px; margin: 0 auto; padding: 16px; }
+    .container { width: 100%; max-width: 500px; margin: 0 auto; padding: 12px; }
     .card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
-      padding: 16px; margin-bottom: 14px;
+      width: 100%; background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 14px; margin-bottom: 14px; overflow: hidden;
     }
-    .title { font-size: 18px; font-weight: 800; margin-bottom: 6px; }
-    .sub { font-size: 13px; color: var(--muted); line-height: 1.45; margin-bottom: 12px; }
+    .title { font-size: 17px; font-weight: 800; margin-bottom: 6px; }
+    .sub { font-size: 12.5px; color: var(--muted); line-height: 1.45; margin-bottom: 12px; }
     input, select {
       width: 100%; background: #070b14; border: 1px solid var(--border); color: var(--text);
-      padding: 12px; border-radius: 12px; font-size: 14px; margin-bottom: 10px; outline: none;
+      padding: 11px; border-radius: 11px; font-size: 13px; margin-bottom: 10px; outline: none;
     }
     .btn-primary {
       width: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2));
-      color: #041019; border: none; padding: 13px; border-radius: 12px;
-      font-weight: 800; font-size: 14px; cursor: pointer;
+      color: #041019; border: none; padding: 12px; border-radius: 11px;
+      font-weight: 800; font-size: 13.5px; cursor: pointer;
     }
     .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
-    .row { display: flex; justify-content: space-between; align-items: center; margin: 8px 0; font-size: 13px; }
-    .badge { padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 800; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 8px 0; font-size: 13px; }
+    .row span:first-child { color: var(--muted); flex-shrink: 0; }
+    .row strong { text-align: right; word-break: break-word; }
+    .badge { padding: 4px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 800; white-space: nowrap; }
     .safe { background: rgba(0, 245, 160, 0.14); color: var(--accent); }
     .risk { background: rgba(255, 77, 109, 0.14); color: var(--danger); }
     .pct-row { display: flex; gap: 8px; margin-bottom: 10px; }
@@ -58,28 +60,28 @@
       flex: 1; background: #070b14; border: 1px solid var(--border); color: var(--text);
       padding: 7px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;
     }
-    .status-msg { margin-top: 10px; font-size: 13px; word-break: break-all; }
+    .status-msg { margin-top: 10px; font-size: 12.5px; word-break: break-word; }
     .tab-section { display: none; }
     .tab-section.active { display: block; }
     nav {
-      position: fixed; bottom: 0; left: 0; right: 0; background: #0b1120;
-      border-top: 1px solid var(--border); display: flex; justify-content: space-around; padding: 10px 4px; z-index: 50;
+      position: fixed; bottom: 0; left: 0; right: 0; width: 100%; background: #0b1120;
+      border-top: 1px solid var(--border); display: flex; justify-content: space-around; padding: 9px 4px; z-index: 50;
     }
     .nav-item {
-      background: none; border: none; color: var(--muted); font-size: 12px; font-weight: 700;
-      display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer;
+      background: none; border: none; color: var(--muted); font-size: 11.5px; font-weight: 700;
+      display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;
     }
     .nav-item.active { color: var(--accent); }
-    iframe { width: 100%; height: 290px; border: none; border-radius: 12px; margin-top: 10px; }
+    iframe { width: 100%; height: 320px; border: none; border-radius: 12px; margin-top: 12px; background: #070b14; }
   </style>
 </head>
 <body>
 
 <header>
-  <div class="brand">🛡️ NexaCore AI <span>($NXC)</span></div>
+  <div class="brand">🛡️ NexaCore <span>$NXC</span></div>
   <div class="controls">
-    <button class="lang-btn" id="langToggle" onclick="toggleLang()">हिंदी / EN</button>
-    <button class="wallet-btn" id="connectBtn" onclick="connectWallet()">Connect Phantom</button>
+    <button class="lang-btn" id="langToggle" onclick="toggleLang()">हिंदी/EN</button>
+    <button class="wallet-btn" id="connectBtn" onclick="connectWallet()">Connect</button>
   </div>
 </header>
 
@@ -88,7 +90,7 @@
   <div id="tab-scan" class="tab-section active">
     <div class="card">
       <div class="title" data-en="AI Token Safety Radar" data-hi="AI टोकन सेफ्टी रडार">AI Token Safety Radar</div>
-      <div class="sub" data-en="Paste any Solana token mint address for instant live liquidity, rug-pull check & 1-click safe buy." data-hi="लाइव लिक्विडिटी, स्कैम जांच और 1-क्लिक सेफ बाय के लिए कोई भी Solana टोकन एड्रेस डालें।">Paste any Solana token mint address for instant live liquidity, rug-pull check & 1-click safe buy.</div>
+      <div class="sub" data-en="Paste any Solana token mint address for live price, liquidity, rug-pull check & 1-click safe buy." data-hi="लाइव कीमत, लिक्विडिटी, स्कैम जांच और 1-क्लिक सेफ बाय के लिए कोई भी Solana टोकन एड्रेस डालें।">Paste any Solana token mint address for live price, liquidity, rug-pull check & 1-click safe buy.</div>
       <input id="mintInput" value="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" placeholder="Enter Solana Token Mint Address..." />
       <button class="btn-primary" onclick="scanToken()" data-en="Scan Token Now" data-hi="अभी टोकन स्कैन करें">Scan Token Now</button>
 
@@ -98,7 +100,7 @@
         <div class="row"><span>Liquidity:</span><strong id="resLiq">$2,450,000</strong></div>
         <div class="row"><span>AI Safety Score:</span><span id="resScore" class="badge safe">94/100 VERIFIED</span></div>
         <button class="btn-primary" style="margin-top:10px;" onclick="jumpToSwap()" data-en="⚡ 1-Click Safe Buy This Token" data-hi="⚡ इस टोकन को तुरंत Safe Buy करें">⚡ 1-Click Safe Buy This Token</button>
-        <iframe id="dexChart" src="https://dexscreener.com"></iframe>
+        <iframe id="liveChart" src="https://geckoterminal.com"></iframe>
       </div>
     </div>
   </div>
@@ -126,7 +128,7 @@
       <input id="swapMintInput" value="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" placeholder="Or paste any Solana token address..." />
 
       <div class="row"><span>Protocol Fee (0.5%):</span><strong id="feeDisplay">0.00025 SOL</strong></div>
-      <div class="row"><span>Treasury Wallet:</span><strong style="font-size:11px;">29D2r9...a5W3 (Verified)</strong></div>
+      <div class="row"><span>Treasury Wallet:</span><strong>29D2r9...a5W3 (Verified)</strong></div>
 
       <button class="btn-primary" id="swapBtn" onclick="executeRealSwap()">Execute 0.5% Swap Now</button>
       <div id="swapStatus" class="status-msg"></div>
@@ -157,13 +159,3 @@
       </div>
       <div class="card" style="background:#070b14;border-color:var(--accent2);">
         <div class="row"><strong>Super Institutional VIP</strong><span class="badge safe">$1,100 / yr in SOL</span></div>
-        <div class="sub" style="margin:0;">Private whale wallet alerts, custom AI bots & $NXC governance.</div>
-      </div>
-    </div>
-  </div>
-
-</div>
-
-<nav>
-  <button class="nav-item active" onclick="switchTab('scan', this)">🛡️<span>Scanner</span></button>
-  <button class="nav-item" onclick="switchTab('swap', this)">⚡<span>Swap</span></button>
