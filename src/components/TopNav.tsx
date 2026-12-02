@@ -28,7 +28,8 @@ export default function TopNav({
         >
           <ShieldCheck className="h-6 w-6 text-cyan-400 shrink-0" aria-hidden="true" />
           <span className="font-display text-lg sm:text-xl font-bold tracking-tight text-white">
-            NexaCore AI <span className="font-mono text-cyan-400 text-sm sm:text-base">($NXC)</span>
+            NexaCore AI <span className="font-mono text-cyan-400 text-sm sm:text-base">($NXC)</span>{' '}
+            <span className="font-mono text-xs font-semibold text-slate-400">v2.1</span>
           </span>
         </button>
 

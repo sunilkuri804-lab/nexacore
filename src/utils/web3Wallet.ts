@@ -1,6 +1,7 @@
 import {
   Blockhash,
   Connection,
+  Keypair,
   LAMPORTS_PER_SOL,
   PublicKey,
   SystemProgram,
@@ -13,8 +14,15 @@ import {
   NXC_TOKEN_ADDRESS,
   PAYMENT_WALLETS,
   PayAsset,
+  SOLANA_TRADE_TOKENS,
 } from '../data/nexacoreData';
-import { ConnectedWallet, QuickBuyReceipt, SolanaBrowserProvider } from '../types/nexacore';
+import {
+  ConnectedWallet,
+  QuickBuyReceipt,
+  SolanaBrowserProvider,
+  TokenSecurityReport,
+} from '../types/nexacore';
+import { analyzeTokenAddress } from './securityEngine';
 
 export interface WalletDetectionStatus {
   hasSolanaWallet: boolean;
@@ -597,4 +605,311 @@ export async function executeJupiterQuickBuy(params: {
       second: '2-digit',
     }),
   };
+}
+
+const VAULT_STORAGE_KEY = 'nexacore_autosign_vault_v1';
+const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+
+export function encodeBase58(bytes: Uint8Array): string {
+  if (bytes.length === 0) return '';
+  const digits = [0];
+  for (let i = 0; i < bytes.length; i++) {
+    let carry = bytes[i];
+    for (let j = 0; j < digits.length; j++) {
+      carry += digits[j] << 8;
+      digits[j] = carry % 58;
+      carry = (carry / 58) | 0;
+    }
+    while (carry > 0) {
+      digits.push(carry % 58);
+      carry = (carry / 58) | 0;
+    }
+  }
+  let output = '';
+  for (let k = 0; k < bytes.length && bytes[k] === 0; k++) {
+    output += '1';
+  }
+  for (let q = digits.length - 1; q >= 0; q--) {
+    output += BASE58_ALPHABET[digits[q]];
+  }
+  return output;
+}
+
+export async function getOrCreateVaultKeypair(): Promise<Keypair> {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const stored = window.localStorage.getItem(VAULT_STORAGE_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored) as number[];
+        if (Array.isArray(parsed) && parsed.length === 64) {
+          return await Keypair.fromSecretKey(Uint8Array.from(parsed));
+        }
+      }
+    } catch {
+      // Regenerate below if localStorage entry is corrupted
+    }
+  }
+
+  const kp = await Keypair.generate();
+  if (typeof window !== 'undefined' && window.localStorage) {
+    window.localStorage.setItem(VAULT_STORAGE_KEY, JSON.stringify(Array.from(kp.secretKey)));
+  }
+  return kp;
+}
+
+export async function fetchSolanaSplTokenBalance(
+  ownerAddress: string,
+  mintAddress: string
+): Promise<{ uiAmount: number; decimals: number }> {
+  const endpoints = [
+    'https://api.mainnet-beta.solana.com',
+    'https://solana-rpc.publicnode.com',
+  ];
+  const ownerPubkey = new PublicKey(ownerAddress);
+  const mintPubkey = new PublicKey(mintAddress);
+
+  for (const url of endpoints) {
+    try {
+      const conn = new Connection(url, 'confirmed');
+      const res = await conn.getParsedTokenAccountsByOwner(ownerPubkey, { mint: mintPubkey });
+      let totalUi = 0;
+      let decimals = 6;
+      for (const acc of res.value) {
+        const parsed = acc.account.data as {
+          parsed?: { info?: { tokenAmount?: { uiAmount?: number | null; decimals?: number } } };
+        };
+        const tokenAmount = parsed?.parsed?.info?.tokenAmount;
+        if (typeof tokenAmount?.decimals === 'number') decimals = tokenAmount.decimals;
+        if (typeof tokenAmount?.uiAmount === 'number') totalUi += tokenAmount.uiAmount;
+      }
+      return { uiAmount: totalUi, decimals };
+    } catch {
+      // try fallback RPC
+    }
+  }
+  return { uiAmount: 0, decimals: 6 };
+}
+
+async function sendRawTxOnMainnet(rawBytes: Uint8Array): Promise<string> {
+  const endpoints = [
+    'https://api.mainnet-beta.solana.com',
+    'https://solana-rpc.publicnode.com',
+  ];
+  let lastError: unknown;
+  for (const url of endpoints) {
+    try {
+      const conn = new Connection(url, 'confirmed');
+      const sig = await conn.sendRawTransaction(rawBytes, {
+        skipPreflight: false,
+      });
+      if (sig) return sig;
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw new Error(
+    lastError instanceof Error ? lastError.message : 'Failed to broadcast transaction on Solana Mainnet.'
+  );
+}
+
+export async function depositSolToVaultViaPhantom(
+  vaultAddress: string,
+  solAmount: number
+): Promise<{ txHash: string; walletAddress: string }> {
+  if (!Number.isFinite(solAmount) || solAmount <= 0) {
+    throw new Error('Enter a valid SOL deposit amount.');
+  }
+  const { provider, publicKey, address } = await ensurePhantomConnectedAndFunded(solAmount + 0.002);
+  const blockhash = await getSolanaRecentBlockhash();
+  const lamports = Math.max(10_000, Math.round(solAmount * LAMPORTS_PER_SOL));
+
+  const tx = new Transaction().add(
+    SystemProgram.transfer({
+      fromPubkey: publicKey,
+      toPubkey: new PublicKey(vaultAddress),
+      lamports,
+    })
+  );
+  tx.recentBlockhash = blockhash;
+  tx.feePayer = publicKey;
+
+  const { signature } = await provider.signAndSendTransaction(tx);
+  if (!signature) {
+    throw new Error('Solana Mainnet did not return a deposit signature.');
+  }
+  return { txHash: signature, walletAddress: address };
+}
+
+export async function withdrawAllFromVaultToPhantom(
+  vaultKeypair: Keypair,
+  destinationAddress?: string
+): Promise<{ txHash: string; withdrawnSol: number; destination: string }> {
+  let targetAddress = destinationAddress;
+  if (!targetAddress) {
+    const provider =
+      typeof window !== 'undefined' ? window.phantom?.solana || window.solana : undefined;
+    if (!provider) {
+      throw new Error('Connect Phantom wallet to set the withdrawal destination address.');
+    }
+    if (!provider.isConnected || !provider.publicKey) {
+      await provider.connect();
+    }
+    targetAddress = provider.publicKey?.toString();
+  }
+  if (!targetAddress) {
+    throw new Error('No Phantom destination address available for withdrawal.');
+  }
+
+  const endpoints = [
+    'https://api.mainnet-beta.solana.com',
+    'https://solana-rpc.publicnode.com',
+  ];
+  let lamports = 0;
+  for (const url of endpoints) {
+    try {
+      const conn = new Connection(url, 'confirmed');
+      lamports = Number(await conn.getBalance(vaultKeypair.publicKey));
+      break;
+    } catch {
+      // try fallback RPC
+    }
+  }
+
+  const feeReserveLamports = 5_000;
+  if (lamports <= feeReserveLamports) {
+    throw new Error('Vault balance is 0 SOL (insufficient to cover 0.000005 SOL network fee).');
+  }
+
+  const sendLamports = lamports - feeReserveLamports;
+  const blockhash = await getSolanaRecentBlockhash();
+  const tx = new Transaction().add(
+    SystemProgram.transfer({
+      fromPubkey: vaultKeypair.publicKey,
+      toPubkey: new PublicKey(targetAddress),
+      lamports: sendLamports,
+    })
+  );
+  tx.recentBlockhash = blockhash;
+  tx.feePayer = vaultKeypair.publicKey;
+  await tx.sign(vaultKeypair);
+
+  const rawTxBytes = await tx.serialize();
+  const signature = await sendRawTxOnMainnet(rawTxBytes);
+  return {
+    txHash: signature,
+    withdrawnSol: sendLamports / LAMPORTS_PER_SOL,
+    destination: targetAddress,
+  };
+}
+
+export async function executeJupiterV1SwapWithKeypair(params: {
+  keypair: Keypair;
+  inputMint: string;
+  outputMint: string;
+  amountUi: number;
+  slippageBps?: number;
+}): Promise<{ txHash: string; outAmountRaw?: string; routeLabel: string }> {
+  const { keypair, inputMint, outputMint, amountUi, slippageBps = 100 } = params;
+  const requiredSol = inputMint === SOL_WRAPPED_MINT ? amountUi + 0.002 : 0.002;
+
+  const vaultBalanceSol = await fetchLiveSolBalance(keypair.publicKey.toBase58());
+  if (vaultBalanceSol <= 0 || vaultBalanceSol < requiredSol) {
+    throw new Error(
+      `Insufficient SOL balance in Auto-Sign Vault (need ${requiredSol.toFixed(3)} SOL, have ${vaultBalanceSol.toFixed(4)} SOL).`
+    );
+  }
+
+  const decimals = await getSolanaMintDecimals(inputMint);
+  const amountRaw = Math.max(1, Math.round(amountUi * 10 ** decimals));
+
+  const quoteUrl = `https://lite-api.jup.ag/swap/v1/quote?inputMint=${encodeURIComponent(
+    inputMint
+  )}&outputMint=${encodeURIComponent(outputMint)}&amount=${amountRaw}&slippageBps=${slippageBps}`;
+
+  const qRes = await fetch(quoteUrl);
+  if (!qRes.ok) {
+    throw new Error(`Jupiter quote error (${qRes.status}).`);
+  }
+  const quoteResponse = (await qRes.json()) as JupiterQuoteResponse;
+  if (!quoteResponse?.outAmount) {
+    throw new Error('No Jupiter v1 swap route found.');
+  }
+
+  const swapRes = await fetch('https://lite-api.jup.ag/swap/v1/swap', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      quoteResponse,
+      userPublicKey: keypair.publicKey.toBase58(),
+      wrapAndUnwrapSol: true,
+      dynamicComputeUnitLimit: true,
+      prioritizationFeeLamports: 'auto',
+    }),
+  });
+
+  if (!swapRes.ok) {
+    throw new Error(`Jupiter swap build failed (${swapRes.status}).`);
+  }
+
+  const swapJson = (await swapRes.json()) as { swapTransaction?: string };
+  if (!swapJson.swapTransaction) {
+    throw new Error('Jupiter swap API returned no transaction payload.');
+  }
+
+  const rawTx = base64ToUint8Array(swapJson.swapTransaction);
+  const tx = VersionedTransaction.deserialize(rawTx);
+  await tx.sign([keypair]);
+
+  const signature = await sendRawTxOnMainnet(tx.serialize());
+  const hops = quoteResponse.routePlan?.length || 1;
+  const dexLabel = quoteResponse.routePlan?.[0]?.swapInfo?.label;
+  const routeLabel = dexLabel
+    ? `Jupiter v1 Auto-Sign (${dexLabel}${hops > 1 ? ` +${hops - 1}` : ''})`
+    : `Jupiter v1 Auto-Sign (${hops}-Hop)`;
+
+  return {
+    txHash: signature,
+    outAmountRaw: quoteResponse.outAmount,
+    routeLabel,
+  };
+}
+
+export async function discoverLiveSolana90PlusTokens(
+  minScore = 90
+): Promise<TokenSecurityReport[]> {
+  const mintCandidates = new Set<string>(SOLANA_TRADE_TOKENS.map((t) => t.mint));
+
+  try {
+    const boostsRes = await fetch('https://api.dexscreener.com/token-boosts/top/v1');
+    if (boostsRes.ok) {
+      const boosts = (await boostsRes.json()) as Array<{
+        chainId?: string;
+        tokenAddress?: string;
+      }>;
+      if (Array.isArray(boosts)) {
+        for (const item of boosts) {
+          if (item.chainId === 'solana' && item.tokenAddress) {
+            mintCandidates.add(item.tokenAddress);
+            if (mintCandidates.size >= 10) break;
+          }
+        }
+      }
+    }
+  } catch {
+    // Curated Solana Mainnet liquid tokens remain active if boosts endpoint is unavailable
+  }
+
+  const reports = await Promise.all(
+    Array.from(mintCandidates).map(async (mint) => {
+      try {
+        return await analyzeTokenAddress(mint, 'solana');
+      } catch {
+        return null;
+      }
+    })
+  );
+
+  return reports
+    .filter((r): r is TokenSecurityReport => Boolean(r) && r!.safetyScore >= minScore)
+    .sort((a, b) => b.safetyScore - a.safetyScore);
 }

@@ -224,6 +224,52 @@ export const SWAP_TARGETS: SwapTargetConfig[] = [
   },
 ];
 
+export interface SolanaTradeTokenPreset {
+  symbol: string;
+  name: string;
+  mint: string;
+  decimals: number;
+}
+
+export const SOLANA_TRADE_TOKENS: SolanaTradeTokenPreset[] = [
+  {
+    symbol: 'BONK',
+    name: 'Bonk',
+    mint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+    decimals: 5,
+  },
+  {
+    symbol: 'WIF',
+    name: 'dogwifhat',
+    mint: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm',
+    decimals: 6,
+  },
+  {
+    symbol: 'JUP',
+    name: 'Jupiter',
+    mint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+    decimals: 6,
+  },
+  {
+    symbol: 'POPCAT',
+    name: 'Popcat',
+    mint: '7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr',
+    decimals: 9,
+  },
+  {
+    symbol: 'RAY',
+    name: 'Raydium',
+    mint: '4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R',
+    decimals: 6,
+  },
+  {
+    symbol: 'PYTH',
+    name: 'Pyth Network',
+    mint: 'HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3',
+    decimals: 6,
+  },
+];
+
 export const INITIAL_LIVE_FEED: LiveFeedItem[] = [
   {
     id: 'feed-1',

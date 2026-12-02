@@ -249,7 +249,7 @@ export default function App() {
 
   const TOOL_TABS: { id: ToolTab; label: string; icon: typeof ShieldCheck }[] = [
     { id: 'scanner', label: '1. AI Scanner', icon: ShieldCheck },
-    { id: 'swap', label: '2. 0.5% Swap', icon: Repeat },
+    { id: 'swap', label: '2. Trade', icon: Repeat },
     { id: 'tokenomics', label: '3. $NXC Tokenomics', icon: Flame },
     { id: 'vip', label: '4. VIP Access', icon: Crown },
   ];
@@ -289,6 +289,16 @@ export default function App() {
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span className="truncate">{tab.label}</span>
+                {tab.id === 'swap' && (
+                  <span
+                    className={`h-2 w-2 rounded-full shrink-0 ${
+                      isActive
+                        ? 'bg-emerald-950 ring-2 ring-emerald-200/80'
+                        : 'bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.85)]'
+                    }`}
+                    aria-label="Live"
+                  />
+                )}
               </button>
             );
           })}
@@ -383,7 +393,9 @@ export default function App() {
 
       <footer className="mt-8 border-t border-slate-800/80 bg-[#070B12]">
         <div className="mx-auto flex max-w-[1200px] items-center justify-between px-4 py-4 text-xs text-slate-500 sm:px-6">
-          <span>NexaCore AI ($NXC)</span>
+          <span>
+            NexaCore AI ($NXC) <span className="font-mono text-cyan-400">v2.1</span>
+          </span>
           <span className="text-emerald-400 font-mono">100% Free Scans • 0.5% Trade Fee</span>
         </div>
       </footer>
