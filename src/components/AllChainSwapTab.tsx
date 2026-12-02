@@ -31,6 +31,8 @@ interface PendingManualApproval {
   tokenSymbol: string;
   tokenName: string;
   amountUi: number;
+  netAmountUi: number;
+  feeAmountUi: number;
   inputSymbol: string;
   estimatedUsd: number;
   feeUsd: number;
@@ -146,6 +148,8 @@ export default function AllChainSwapTab({
   }, [wallet?.address, tokenAddress, chainMeta.key]);
 
   const numericAmount = Math.max(0, Number.parseFloat(amountInput) || 0);
+  const feeAmountUi = numericAmount * 0.005;
+  const netSwapAmountUi = Math.max(0, numericAmount - feeAmountUi);
   const nativeUsdPrice =
     nativePrices[chainMeta.nativeSymbol] || defaultNativePrice(chainMeta.nativeSymbol);
   const grossTradeUsd =
@@ -181,6 +185,8 @@ export default function AllChainSwapTab({
       tokenSymbol,
       tokenName,
       amountUi: numericAmount,
+      netAmountUi: netSwapAmountUi,
+      feeAmountUi,
       inputSymbol: side === 'buy' ? chainMeta.nativeSymbol : tokenSymbol,
       estimatedUsd: grossTradeUsd,
       feeUsd: protocolFeeUsd,
@@ -199,6 +205,7 @@ export default function AllChainSwapTab({
         tokenSymbol: pendingApproval.tokenSymbol,
         side: pendingApproval.side,
         amountUi: pendingApproval.amountUi,
+        feeBps: 50,
       });
 
       if (!wallet && onWalletConnected) {
@@ -358,17 +365,24 @@ export default function AllChainSwapTab({
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/90 bg-[#06090F] px-3 py-2 font-mono text-[11px] text-slate-300">
             <span>
               Est. Value:{' '}
-              <strong className="text-slate-200 tabular-nums">
+              <strong className="text-white tabular-nums">
                 ${grossTradeUsd.toLocaleString('en-US', { maximumFractionDigits: 2 })}
               </strong>
             </span>
             <span>
               0.5% Protocol Fee:{' '}
               <strong className="text-cyan-300 tabular-nums">
-                ${protocolFeeUsd.toFixed(3)}
+                -{feeAmountUi.toFixed(6)} {side === 'buy' ? chainMeta.nativeSymbol : tokenSymbol} ($
+                {protocolFeeUsd.toFixed(3)})
+              </strong>
+            </span>
+            <span>
+              Net Swap:{' '}
+              <strong className="text-emerald-300 tabular-nums">
+                {netSwapAmountUi.toFixed(6)} {side === 'buy' ? chainMeta.nativeSymbol : tokenSymbol}
               </strong>
             </span>
           </div>
@@ -511,16 +525,23 @@ export default function AllChainSwapTab({
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-slate-400">Amount</span>
+                <span className="text-slate-400">Gross Amount</span>
                 <span className="font-bold text-white tabular-nums">
                   {pendingApproval.amountUi} {pendingApproval.inputSymbol} (
                   {formatTokenPrice(pendingApproval.estimatedUsd)})
                 </span>
               </div>
               <div className="flex items-center justify-between border-t border-slate-800 pt-2">
-                <span className="text-slate-400">Protocol Fee (0.5%)</span>
+                <span className="text-slate-400">0.5% Protocol Fee (Deducted)</span>
                 <span className="font-bold text-cyan-300 tabular-nums">
-                  ${pendingApproval.feeUsd.toFixed(4)}
+                  -{pendingApproval.feeAmountUi.toFixed(6)} {pendingApproval.inputSymbol} ($
+                  {pendingApproval.feeUsd.toFixed(4)})
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-400">Net Swap Amount</span>
+                <span className="font-bold text-emerald-300 tabular-nums">
+                  {pendingApproval.netAmountUi.toFixed(6)} {pendingApproval.inputSymbol}
                 </span>
               </div>
             </div>

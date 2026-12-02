@@ -1081,20 +1081,26 @@ export async function executeMultiChainSwap(params: {
   tokenSymbol: string;
   side: 'buy' | 'sell';
   amountUi: number;
+  feeBps?: number;
 }): Promise<{
   txHash: string;
   explorerUrl: string;
   routeLabel: string;
   walletAddress: string;
+  feeAmountUi: number;
+  netAmountUi: number;
 }> {
-  const { chainId, tokenAddress, tokenSymbol, side, amountUi } = params;
+  const { chainId, tokenAddress, tokenSymbol, side, amountUi, feeBps = 50 } = params;
   const meta = getMultiChainMeta(chainId);
+  const feeRate = Math.max(0, Math.min(500, feeBps)) / 10000;
+  const feeAmountUi = amountUi * feeRate;
+  const netAmountUi = Math.max(0, amountUi - feeAmountUi);
 
   if (meta.isSolana) {
     const res = await executeJupiterV1Swap({
       inputMint: side === 'buy' ? SOL_WRAPPED_MINT : tokenAddress,
       outputMint: side === 'buy' ? tokenAddress : SOL_WRAPPED_MINT,
-      amountUi,
+      amountUi: netAmountUi > 0 ? netAmountUi : amountUi,
       slippageBps: 100,
     });
     return {
@@ -1102,6 +1108,8 @@ export async function executeMultiChainSwap(params: {
       explorerUrl: `${meta.explorerTxBase}${res.txHash}`,
       routeLabel: res.routeLabel,
       walletAddress: res.walletAddress,
+      feeAmountUi,
+      netAmountUi,
     };
   }
 
@@ -1149,7 +1157,8 @@ export async function executeMultiChainSwap(params: {
     }
   }
 
-  const fromAmountBase = decimalToBaseUnits(amountUi, fromDecimals);
+  const executableAmountUi = netAmountUi > 0 ? netAmountUi : amountUi;
+  const fromAmountBase = decimalToBaseUnits(executableAmountUi, fromDecimals);
   const quoteUrl = `https://li.quest/v1/quote?fromChain=${meta.lifiChainId}&toChain=${
     meta.lifiChainId
   }&fromToken=${encodeURIComponent(fromToken)}&toToken=${encodeURIComponent(
@@ -1222,6 +1231,8 @@ export async function executeMultiChainSwap(params: {
     explorerUrl: `${meta.explorerTxBase}${txHash}`,
     routeLabel: `${meta.label} DEX (${quoteJson.tool || 'LI.FI Aggregator'})`,
     walletAddress: userAddress,
+    feeAmountUi,
+    netAmountUi,
   };
 }
 

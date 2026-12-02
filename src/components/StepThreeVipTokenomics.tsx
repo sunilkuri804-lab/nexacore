@@ -77,7 +77,10 @@ interface PendingBotTradeApproval {
   safetyScore: number;
   tradeUsd: number;
   amountUi: number;
+  netAmountUi: number;
   inputSymbol: string;
+  protocolFeeUsd: number;
+  aiProfitShareUsd: number;
   feeUsd: number;
   pnlPct?: number;
 }
@@ -284,6 +287,10 @@ export default function StepThreeVipTokenomics({
               : 1;
 
           const sellUsd = estimatedTokenQty * currentPrice;
+          const protocolFeeUsd = sellUsd * 0.005;
+          const aiProfitShareUsd = sellUsd * 0.003;
+          const totalFeeUsd = protocolFeeUsd + aiProfitShareUsd;
+          const amtUi = Number(estimatedTokenQty.toFixed(6));
           const noticeText = `🤖 AI Bot Triggered (${triggerLabel}): SELLING $${sellUsd.toFixed(
             2
           )} of ${openPosition.name} ($${openPosition.symbol}) on ${openPosition.chainBadge} | PnL: ${
@@ -301,9 +308,12 @@ export default function StepThreeVipTokenomics({
             name: openPosition.name,
             safetyScore: openPosition.safetyScore,
             tradeUsd: sellUsd,
-            amountUi: Number(estimatedTokenQty.toFixed(6)),
+            amountUi: amtUi,
+            netAmountUi: Number((amtUi * 0.992).toFixed(6)),
             inputSymbol: openPosition.symbol,
-            feeUsd: sellUsd * 0.005,
+            protocolFeeUsd,
+            aiProfitShareUsd,
+            feeUsd: totalFeeUsd,
             pnlPct,
           });
           return;
@@ -401,6 +411,11 @@ export default function StepThreeVipTokenomics({
           ? finalTradeUsd / nativeUsd
           : 0.1;
 
+      const amtUi = Number(nativeAmt.toFixed(6));
+      const protocolFeeUsd = finalTradeUsd * 0.005;
+      const aiProfitShareUsd = finalTradeUsd * 0.003;
+      const totalFeeUsd = protocolFeeUsd + aiProfitShareUsd;
+
       const noticeText = `🤖 AI Bot Triggered: BUYING $${finalTradeUsd.toFixed(
         2
       )} of ${candidate.name} ($${candidate.symbol}) on ${displayBadge} | Score: ${
@@ -418,9 +433,12 @@ export default function StepThreeVipTokenomics({
         name: candidate.name,
         safetyScore: candidate.safetyScore,
         tradeUsd: finalTradeUsd,
-        amountUi: Number(nativeAmt.toFixed(6)),
+        amountUi: amtUi,
+        netAmountUi: Number((amtUi * 0.992).toFixed(6)),
         inputSymbol: meta.nativeSymbol,
-        feeUsd: finalTradeUsd * 0.005,
+        protocolFeeUsd,
+        aiProfitShareUsd,
+        feeUsd: totalFeeUsd,
       });
     } catch (err) {
       setStatusMessage(err instanceof Error ? err.message : 'AI Auto-Bot paused.');
@@ -483,6 +501,7 @@ export default function StepThreeVipTokenomics({
         tokenSymbol: pendingBotTrade.symbol,
         side: pendingBotTrade.side,
         amountUi: pendingBotTrade.amountUi,
+        feeBps: 80,
       });
 
       if (!wallet && onWalletConnected) {
@@ -905,6 +924,20 @@ export default function StepThreeVipTokenomics({
         </div>
       </div>
 
+      {/* Fee Breakdown Banner inside AI Auto-Bot */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-500/30 bg-[#06090F] px-4 py-2.5 font-mono text-xs">
+        <span className="text-slate-300">
+          AI Auto-Bot Fee:{' '}
+          <strong className="text-cyan-300">0.5% Protocol Fee + 0.3% AI Profit Share</strong>{' '}
+          <span className="text-slate-400">(0.8% applied per bot trade)</span>
+        </span>
+        <span className="text-emerald-300 font-bold tabular-nums">
+          Est. Fee on ${configuredTradeUsd.toFixed(2)}: ${(configuredTradeUsd * 0.005).toFixed(3)}{' '}
+          + ${(configuredTradeUsd * 0.003).toFixed(3)} = $
+          {(configuredTradeUsd * 0.008).toFixed(3)}
+        </span>
+      </div>
+
       {/* Start / Stop AI Auto-Bot CTA */}
       <button
         type="button"
@@ -1059,16 +1092,28 @@ export default function StepThreeVipTokenomics({
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-slate-400">Order Size</span>
+                <span className="text-slate-400">Gross Order Size</span>
                 <span className="font-bold text-white tabular-nums">
                   ${pendingBotTrade.tradeUsd.toFixed(2)} ({pendingBotTrade.amountUi}{' '}
                   {pendingBotTrade.inputSymbol})
                 </span>
               </div>
               <div className="flex items-center justify-between border-t border-slate-800 pt-2">
-                <span className="text-slate-400">Protocol Fee (0.5%)</span>
+                <span className="text-slate-400">0.5% Protocol Fee</span>
                 <span className="font-bold text-cyan-300 tabular-nums">
-                  ${pendingBotTrade.feeUsd.toFixed(4)}
+                  -${pendingBotTrade.protocolFeeUsd.toFixed(4)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-400">0.3% AI Profit Share</span>
+                <span className="font-bold text-emerald-300 tabular-nums">
+                  -${pendingBotTrade.aiProfitShareUsd.toFixed(4)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between border-t border-slate-800 pt-2">
+                <span className="text-slate-400">Net Trade After 0.8% Fee</span>
+                <span className="font-bold text-white tabular-nums">
+                  {pendingBotTrade.netAmountUi} {pendingBotTrade.inputSymbol}
                 </span>
               </div>
             </div>
