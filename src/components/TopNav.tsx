@@ -19,7 +19,7 @@ export default function TopNav({
 }: TopNavProps) {
   return (
     <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#06090F]/95 backdrop-blur-md">
-      <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+      <div className="mx-auto flex max-w-[780px] items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
         {/* Item 1: NexaCore AI ($NXC) Logo */}
         <button
           type="button"
@@ -28,8 +28,7 @@ export default function TopNav({
         >
           <ShieldCheck className="h-6 w-6 text-cyan-400 shrink-0" aria-hidden="true" />
           <span className="font-display text-lg sm:text-xl font-bold tracking-tight text-white">
-            NexaCore AI <span className="font-mono text-cyan-400 text-sm sm:text-base">($NXC)</span>{' '}
-            <span className="font-mono text-xs font-semibold text-slate-400">v2.1</span>
+            NexaCore AI <span className="font-mono text-cyan-400 text-sm sm:text-base">($NXC)</span>
           </span>
         </button>
 

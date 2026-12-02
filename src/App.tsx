@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import AllChainSwapTab from './components/AllChainSwapTab';
-import AutonomousFeed from './components/AutonomousFeed';
 import ScamShieldTab from './components/ScamShieldTab';
 import StepThreeVipTokenomics from './components/StepThreeVipTokenomics';
 import TopNav from './components/TopNav';
@@ -26,7 +25,7 @@ export default function App() {
   const [isWalletModalOpen, setIsWalletModalOpen] = useState(false);
   const [prefillSwapToken, setPrefillSwapToken] = useState<SwapTargetConfig | null>(null);
 
-  // Step 1: Universal Token Search & AI Safety Score state
+  // Card 1: Search & AI Safety Score
   const [searchQueryInput, setSearchQueryInput] = useState('BONK');
   const [searchResults, setSearchResults] = useState<TokenSecurityReport[]>([]);
   const [selectedSecurityReport, setSelectedSecurityReport] = useState<TokenSecurityReport | null>(
@@ -35,14 +34,8 @@ export default function App() {
   const [isSearchingToken, setIsSearchingToken] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
 
-  // Shared active Solana token for Step 2 & Step 3 "Selected Coin Only"
+  // Shared active Solana mint for Card 2 & Card 3
   const [activeSolanaMint, setActiveSolanaMint] = useState<string>(SOLANA_TRADE_TOKENS[0].mint);
-  const [activeSolanaSymbol, setActiveSolanaSymbol] = useState<string>(
-    SOLANA_TRADE_TOKENS[0].symbol
-  );
-
-  // Step 3: Session burn counter
-  const [totalBurnedUsdSession, setTotalBurnedUsdSession] = useState(14.8);
 
   const isVipNxcHolder = (connected: ConnectedWallet | null): boolean => {
     if (!connected) return false;
@@ -57,7 +50,7 @@ export default function App() {
   const handleRunSearch = async (queryOverride?: string) => {
     const query = (queryOverride ?? searchQueryInput).trim();
     if (!query) {
-      setSearchError('Enter a Token Name, Symbol (e.g., BONK, TRUMP, PEPE), or Contract Address.');
+      setSearchError('Enter a token name or contract address (e.g. BONK, SOL).');
       return;
     }
 
@@ -69,12 +62,10 @@ export default function App() {
       if (results.length > 0) {
         setSelectedSecurityReport(results[0]);
       } else {
-        setSearchError(`No live DexScreener pairs found for "${query}".`);
+        setSearchError(`No tokens found for "${query}".`);
       }
     } catch (err) {
-      setSearchError(
-        err instanceof Error ? err.message : 'Unable to search DexScreener tokens right now.'
-      );
+      setSearchError(err instanceof Error ? err.message : 'Unable to search tokens right now.');
     } finally {
       setIsSearchingToken(false);
     }
@@ -104,10 +95,6 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleSelectToken = (report: TokenSecurityReport) => {
-    setSelectedSecurityReport(report);
-  };
-
   const handleConnectPhantomClick = async () => {
     if (wallet) {
       setIsWalletModalOpen(true);
@@ -121,15 +108,11 @@ export default function App() {
         setWallet(connected);
         return;
       } catch {
-        // Fallback to WalletModal (which offers Phantom deep link + retry)
+        // Fallback to WalletModal
       }
     }
 
     setIsWalletModalOpen(true);
-  };
-
-  const handleConnectRealWallet = (connected: ConnectedWallet) => {
-    setWallet(connected);
   };
 
   const handleConnectDemo = (provider: WalletProviderType, vipMode: boolean) => {
@@ -169,14 +152,7 @@ export default function App() {
     }
   };
 
-  const handleInspectFromFeed = (address: string) => {
-    setSearchQueryInput(address);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    void handleRunSearch(address);
-  };
-
-  const handleSwapSuccessUpdate = (nxcReceived: number, burnedUsd: number) => {
-    setTotalBurnedUsdSession((prev) => prev + burnedUsd);
+  const handleSwapSuccessUpdate = (nxcReceived: number) => {
     if (nxcReceived > 0) {
       setWallet((prev) =>
         prev
@@ -205,7 +181,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#06090F] text-slate-100 flex flex-col">
-      {/* Top Header: NexaCore AI ($NXC) v2.1, EN / हिंदी Toggle, Connect Phantom */}
+      {/* Header: NexaCore AI ($NXC), EN/हिंदी toggle, Connect Phantom */}
       <TopNav
         onSelectHome={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
         language={language}
@@ -214,67 +190,47 @@ export default function App() {
         onConnectPhantomClick={() => void handleConnectPhantomClick()}
       />
 
-      {/* Linear 3-Step Top-to-Bottom Terminal Flow */}
-      <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-6 sm:px-6 space-y-8">
-        {/* STEP 1 (TOP): Universal Token Search & AI Safety Score */}
+      {/* Minimal 3-Card Vertical Layout */}
+      <main className="mx-auto w-full max-w-[780px] flex-1 px-4 py-6 sm:px-6 space-y-5">
+        {/* CARD 1: Search & AI Safety Score */}
         <ScamShieldTab
           queryInput={searchQueryInput}
           onQueryInputChange={setSearchQueryInput}
           onRunSearch={(q) => void handleRunSearch(q)}
           searchResults={searchResults}
           selectedReport={selectedSecurityReport}
-          onSelectToken={handleSelectToken}
+          onSelectToken={setSelectedSecurityReport}
           isLoading={isSearchingToken}
           errorMsg={searchError}
           language={language}
         />
 
-        {/* STEP 2 (MIDDLE): Live Candlestick Chart & Manual Buy / Sell (0.5% Fee) */}
+        {/* CARD 2: Live Chart & Simple Buy / Sell */}
         <AllChainSwapTab
           wallet={wallet}
           selectedReport={selectedSecurityReport}
           prefillToken={prefillSwapToken}
           onFeeApproved={() => {}}
           onWalletConnected={handleWalletConnectedFromAction}
-          onSwapSuccess={handleSwapSuccessUpdate}
-          onActiveSolanaTokenChange={(mint, symbol) => {
-            setActiveSolanaMint(mint);
-            setActiveSolanaSymbol(symbol);
-          }}
+          onSwapSuccess={(nxcReceived) => handleSwapSuccessUpdate(nxcReceived)}
+          onActiveSolanaTokenChange={(mint) => setActiveSolanaMint(mint)}
         />
 
-        {/* STEP 3 (BOTTOM): VIP Access (50,000 $NXC), AI Auto-Trade Engine & 500 Crore (5B) Tokenomics */}
+        {/* CARD 3: Simple VIP & AI Auto-Bot */}
         <StepThreeVipTokenomics
           wallet={wallet}
           isVipHolder={hasVipStatus}
-          totalBurnedUsdSession={totalBurnedUsdSession}
           selectedSolanaMint={activeSolanaMint}
-          selectedSolanaSymbol={activeSolanaSymbol}
-          onConnectPhantom={() => void handleConnectPhantomClick()}
-          onOpenWalletModal={() => setIsWalletModalOpen(true)}
-          onJumpToTradeNxc={handleJumpToTradeSection}
           onWalletConnected={handleWalletConnectedFromAction}
-          onSwapSuccess={handleSwapSuccessUpdate}
+          onSwapSuccess={(nxcReceived) => handleSwapSuccessUpdate(nxcReceived)}
         />
-
-        {/* Compact Live Radar Feed */}
-        <AutonomousFeed language={language} onInspectToken={handleInspectFromFeed} />
       </main>
-
-      <footer className="mt-8 border-t border-slate-800/80 bg-[#070B12]">
-        <div className="mx-auto flex max-w-[1200px] items-center justify-between px-4 py-4 text-xs text-slate-500 sm:px-6">
-          <span>
-            NexaCore AI ($NXC) <span className="font-mono text-cyan-400">v2.1</span>
-          </span>
-          <span className="text-emerald-400 font-mono">100% Free Scans • 0.5% Trade Fee</span>
-        </div>
-      </footer>
 
       <WalletModal
         isOpen={isWalletModalOpen}
         onClose={() => setIsWalletModalOpen(false)}
         wallet={wallet}
-        onConnectRealWallet={handleConnectRealWallet}
+        onConnectRealWallet={setWallet}
         onConnectDemo={handleConnectDemo}
         onToggleVip={handleToggleVip}
         onDisconnect={() => setWallet(null)}
