@@ -1,161 +1,20 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>NexaCore AI ($NXC) — Autonomous Solana Scam Shield & Swap</title>
-  <script src="https://unpkg.com"></script>
-  <style>
-    :root {
-      --bg: #070b14;
-      --card: #0f172a;
-      --border: #1e293b;
-      --accent: #00f5a0;
-      --accent2: #00d9f5;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --danger: #ff4d6d;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    html, body { width: 100%; overflow-x: hidden; background: var(--bg); color: var(--text); padding-bottom: 84px; }
-    header {
-      position: sticky; top: 0; z-index: 50; width: 100%;
-      background: rgba(7, 11, 20, 0.95); backdrop-filter: blur(10px);
-      border-bottom: 1px solid var(--border);
-      padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    }
-    .brand { display: flex; align-items: center; gap: 5px; font-weight: 800; font-size: 14px; white-space: nowrap; }
-    .brand span { color: var(--accent); }
-    .controls { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-    .lang-btn, .wallet-btn {
-      border: 1px solid var(--border); background: var(--card); color: var(--text);
-      padding: 6px 9px; border-radius: 9px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap;
-    }
-    .wallet-btn { border-color: var(--accent); color: var(--accent); }
-    .container { width: 100%; max-width: 500px; margin: 0 auto; padding: 12px; }
-    .card {
-      width: 100%; background: var(--card); border: 1px solid var(--border); border-radius: 16px;
-      padding: 14px; margin-bottom: 14px; overflow: hidden;
-    }
-    .title { font-size: 17px; font-weight: 800; margin-bottom: 6px; }
-    .sub { font-size: 12.5px; color: var(--muted); line-height: 1.45; margin-bottom: 12px; }
-    input, select {
-      width: 100%; background: #070b14; border: 1px solid var(--border); color: var(--text);
-      padding: 11px; border-radius: 11px; font-size: 13px; margin-bottom: 10px; outline: none;
-    }
-    .btn-primary {
-      width: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2));
-      color: #041019; border: none; padding: 12px; border-radius: 11px;
-      font-weight: 800; font-size: 13.5px; cursor: pointer;
-    }
-    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
-    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 8px 0; font-size: 13px; }
-    .row span:first-child { color: var(--muted); flex-shrink: 0; }
-    .row strong { text-align: right; word-break: break-word; }
-    .badge { padding: 4px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 800; white-space: nowrap; }
-    .safe { background: rgba(0, 245, 160, 0.14); color: var(--accent); }
-    .risk { background: rgba(255, 77, 109, 0.14); color: var(--danger); }
-    .pct-row { display: flex; gap: 8px; margin-bottom: 10px; }
-    .pct-btn {
-      flex: 1; background: #070b14; border: 1px solid var(--border); color: var(--text);
-      padding: 7px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;
-    }
-    .status-msg { margin-top: 10px; font-size: 12.5px; word-break: break-word; }
-    .tab-section { display: none; }
-    .tab-section.active { display: block; }
-    nav {
-      position: fixed; bottom: 0; left: 0; right: 0; width: 100%; background: #0b1120;
-      border-top: 1px solid var(--border); display: flex; justify-content: space-around; padding: 9px 4px; z-index: 50;
-    }
-    .nav-item {
-      background: none; border: none; color: var(--muted); font-size: 11.5px; font-weight: 700;
-      display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;
-    }
-    .nav-item.active { color: var(--accent); }
-    iframe { width: 100%; height: 320px; border: none; border-radius: 12px; margin-top: 12px; background: #070b14; }
-  </style>
-</head>
-<body>
-
-<header>
-  <div class="brand">🛡️ NexaCore <span>$NXC</span></div>
-  <div class="controls">
-    <button class="lang-btn" id="langToggle" onclick="toggleLang()">हिंदी/EN</button>
-    <button class="wallet-btn" id="connectBtn" onclick="connectWallet()">Connect</button>
-  </div>
-</header>
-
-<div class="container">
-
-  <div id="tab-scan" class="tab-section active">
-    <div class="card">
-      <div class="title" data-en="AI Token Safety Radar" data-hi="AI टोकन सेफ्टी रडार">AI Token Safety Radar</div>
-      <div class="sub" data-en="Paste any Solana token mint address for live price, liquidity, rug-pull check & 1-click safe buy." data-hi="लाइव कीमत, लिक्विडिटी, स्कैम जांच और 1-क्लिक सेफ बाय के लिए कोई भी Solana टोकन एड्रेस डालें।">Paste any Solana token mint address for live price, liquidity, rug-pull check & 1-click safe buy.</div>
-      <input id="mintInput" value="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" placeholder="Enter Solana Token Mint Address..." />
-      <button class="btn-primary" onclick="scanToken()" data-en="Scan Token Now" data-hi="अभी टोकन स्कैन करें">Scan Token Now</button>
-
-      <div id="scanResult" style="margin-top:14px;">
-        <div class="row"><span>Token:</span><strong id="resName">Bonk ($BONK)</strong></div>
-        <div class="row"><span>Live Price:</span><strong id="resPrice">$0.000018</strong></div>
-        <div class="row"><span>Liquidity:</span><strong id="resLiq">$2,450,000</strong></div>
-        <div class="row"><span>AI Safety Score:</span><span id="resScore" class="badge safe">94/100 VERIFIED</span></div>
-        <button class="btn-primary" style="margin-top:10px;" onclick="jumpToSwap()" data-en="⚡ 1-Click Safe Buy This Token" data-hi="⚡ इस टोकन को तुरंत Safe Buy करें">⚡ 1-Click Safe Buy This Token</button>
-        <iframe id="liveChart" src="https://geckoterminal.com"></iframe>
-      </div>
-    </div>
-  </div>
-
-  <div id="tab-swap" class="tab-section">
-    <div class="card">
-      <div class="title" data-en="Autonomous 0.5% Safe Swap" data-hi="ऑटोमैटिक 0.5% सेफ स्वैप">Autonomous 0.5% Safe Swap</div>
-      <div class="sub" data-en="Direct on-chain Jupiter execution via Phantom with 0.5% protocol fee." data-hi="Phantom वॉलेट के ज़रिए सीधा ऑन-चेन स्वैप (0.5% प्रोटोकॉल फीस सहित)।">Direct on-chain Jupiter execution via Phantom with 0.5% protocol fee.</div>
-
-      <label style="font-size:12px;color:var(--muted);">You Pay (SOL)</label>
-      <input id="solAmount" type="number" step="0.01" value="0.05" oninput="updateQuotePreview()" />
-      <div class="pct-row">
-        <button class="pct-btn" onclick="setSolAmt(0.05)">0.05 SOL</button>
-        <button class="pct-btn" onclick="setSolAmt(0.25)">0.25 SOL</button>
-        <button class="pct-btn" onclick="setSolAmt(1.0)">1.0 SOL</button>
-      </div>
-
-      <label style="font-size:12px;color:var(--muted);">You Receive (Select or Custom Mint)</label>
-      <select id="tokenSelect" onchange="syncCustomMint()">
-        <option value="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">$BONK — Bonk Inu (Solana)</option>
-        <option value="EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm">$WIF — dogwifhat (Solana)</option>
-        <option value="7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr">$POPCAT — Popcat (Solana)</option>
-        <option value="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v">$USDC — USD Coin (Solana)</option>
-      </select>
-      <input id="swapMintInput" value="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" placeholder="Or paste any Solana token address..." />
-
-      <div class="row"><span>Protocol Fee (0.5%):</span><strong id="feeDisplay">0.00025 SOL</strong></div>
-      <div class="row"><span>Treasury Wallet:</span><strong>29D2r9...a5W3 (Verified)</strong></div>
-
-      <button class="btn-primary" id="swapBtn" onclick="executeRealSwap()">Execute 0.5% Swap Now</button>
-      <div id="swapStatus" class="status-msg"></div>
-    </div>
-  </div>
-
-  <div id="tab-portfolio" class="tab-section">
-    <div class="card">
-      <div class="title" data-en="Live Solana Wallet Balance" data-hi="लाइव Solana वॉलेट बैलेंस">Live Solana Wallet Balance</div>
-      <div class="sub" data-en="Connect Phantom to view your real-time SOL balance and AI portfolio health." data-hi="अपना असली SOL बैलेंस देखने के लिए Phantom कनेक्ट करें।">Connect Phantom to view your real-time SOL balance and AI portfolio health.</div>
-      <div class="row"><span>Wallet Address:</span><strong id="portAddr">Not Connected</strong></div>
-      <div class="row"><span>Live SOL Balance:</span><strong id="portBal">0.0000 SOL</strong></div>
-      <button class="btn-primary" style="margin-top:10px;" onclick="refreshBalance()">Refresh Live Balance</button>
-    </div>
-  </div>
-
-  <div id="tab-vip" class="tab-section">
-    <div class="card">
-      <div class="title">NexaCore AI ($NXC) VIP Access</div>
-      <div class="sub">Unlock 24/7 Whale Copy-Trade Alerts & Zero-Latency Rug Shield using $NXC or SOL.</div>
-      <div class="card" style="background:#070b14;">
-        <div class="row"><strong>Starter Radar</strong><span class="badge safe">FREE</span></div>
-        <div class="sub" style="margin:0;">Hourly live alerts, safety scores & 0.5% swap terminal.</div>
-      </div>
-      <div class="card" style="background:#070b14;border-color:var(--accent);">
-        <div class="row"><strong>Pro AI Shield</strong><span class="badge safe">$19 / mo in SOL</span></div>
-        <div class="sub" style="margin:0;">Instant new-pool sniper alerts & wallet PnL tracker.</div>
-      </div>
-      <div class="card" style="background:#070b14;border-color:var(--accent2);">
-        <div class="row"><strong>Super Institutional VIP</strong><span class="badge safe">$1,100 / yr in SOL</span></div>
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NexaCore AI ($NXC) — All-Chain Autonomous AI Protocol</title>
+    <meta name="description" content="All-Chain Autonomous AI Protocol with 100% free token & wallet scans, 0.5% cross-chain swaps, and 24/7 AI Auto-Trader." />
+    <meta property="og:title" content="NexaCore AI ($NXC) — All-Chain Autonomous AI Protocol" />
+    <meta property="og:description" content="All-Chain Autonomous AI Protocol with 100% free token & wallet scans, 0.5% cross-chain swaps, and 24/7 AI Auto-Trader." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body class="bg-[#06090F] text-slate-100 antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

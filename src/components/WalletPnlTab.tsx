@@ -1,7 +1,9 @@
-import { Activity, Languages, Search, TrendingUp, Wallet } from 'lucide-react';
+import { Activity, Languages, RefreshCw, Search, TrendingUp, Wallet } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { DEMO_WALLETS } from '../data/nexacoreData';
 import { ConnectedWallet, Language, WalletPnlReport } from '../types/nexacore';
 import { shortenAddress } from '../utils/securityEngine';
+import { fetchLiveSolBalance } from '../utils/web3Wallet';
 
 interface WalletPnlTabProps {
   walletInput: string;
@@ -11,6 +13,7 @@ interface WalletPnlTabProps {
   connectedWallet: ConnectedWallet | null;
   language: Language;
   onToggleLanguage: (lang: Language) => void;
+  onConnectPhantom: () => void;
 }
 
 export default function WalletPnlTab({
@@ -21,9 +24,75 @@ export default function WalletPnlTab({
   connectedWallet,
   language,
   onToggleLanguage,
+  onConnectPhantom,
 }: WalletPnlTabProps) {
+  const [solBalance, setSolBalance] = useState<number>(0);
+  const [isRefreshingBal, setIsRefreshingBal] = useState(false);
+
+  const loadBalance = async () => {
+    if (!connectedWallet || connectedWallet.provider !== 'phantom') {
+      setSolBalance(0);
+      return;
+    }
+    setIsRefreshingBal(true);
+    try {
+      const bal = await fetchLiveSolBalance(connectedWallet.address);
+      setSolBalance(bal);
+    } finally {
+      setIsRefreshingBal(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadBalance();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connectedWallet?.address]);
+
   return (
     <div className="space-y-6">
+      {/* Live Solana Portfolio Balance Card */}
+      <div className="rounded-xl border border-slate-800/90 bg-[#0B121F] p-5 sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="font-display text-xl font-bold text-white">
+              {language === 'hi' ? 'लाइव Solana वॉलेट बैलेंस' : 'Live Solana Wallet Balance'}
+            </h2>
+            <p className="mt-1 text-xs sm:text-sm text-slate-400">
+              {language === 'hi'
+                ? 'असली SOL बैलेंस और AI पोर्टफोलियो स्वास्थ्य देखने के लिए Phantom कनेक्ट करें।'
+                : 'Connect Phantom to inspect your real-time on-chain SOL balance and portfolio PnL.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="rounded-lg border border-slate-800 bg-[#06090F] px-4 py-2 font-mono text-xs tabular-nums">
+              <span className="text-slate-400 mr-2">SOL Balance:</span>
+              <span className="text-emerald-400 font-bold">{solBalance.toFixed(4)} SOL</span>
+            </div>
+            {connectedWallet ? (
+              <button
+                type="button"
+                disabled={isRefreshingBal}
+                onClick={() => void loadBalance()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2 text-xs font-bold text-cyan-300 hover:bg-cyan-500/20 cursor-pointer"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isRefreshingBal ? 'animate-spin' : ''}`} />
+                Refresh Live Balance
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onConnectPhantom}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-cyan-400 cursor-pointer"
+              >
+                <Wallet className="h-3.5 w-3.5" />
+                Connect Phantom
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
       <div className="rounded-xl border border-slate-800/90 bg-[#0B121F] p-5 sm:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>

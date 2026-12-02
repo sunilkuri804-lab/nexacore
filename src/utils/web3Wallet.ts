@@ -23,6 +23,11 @@ export interface WalletDetectionStatus {
   evmName: string;
 }
 
+export function getPhantomProvider() {
+  if (typeof window === 'undefined') return undefined;
+  return window.phantom?.solana || window.solana || window.solflare;
+}
+
 export function getWalletDeepLinks(): { phantomUrl: string; metamaskUrl: string } {
   const currentUrl =
     typeof window !== 'undefined' && window.location?.href
@@ -50,7 +55,7 @@ export function detectBrowserWallets(): WalletDetectionStatus {
     };
   }
 
-  const solProvider = window.solana || window.solflare;
+  const solProvider = getPhantomProvider();
   const evmProvider = window.ethereum;
 
   let solanaName = 'Phantom / Solflare';
@@ -96,10 +101,10 @@ export async function checkNxcTokenBalance(
 }
 
 export async function connectRealSolanaWallet(): Promise<ConnectedWallet> {
-  const provider = window.solana || window.solflare;
+  const provider = getPhantomProvider();
   if (!provider) {
     throw new Error(
-      'No Solana wallet detected (window.solana). Install Phantom/Solflare or use the Demo Wallet below.'
+      'No Phantom/Solana wallet detected. Open in Phantom App or use Mobile Session.'
     );
   }
 
@@ -125,7 +130,7 @@ export async function connectRealSolanaWallet(): Promise<ConnectedWallet> {
 }
 
 export async function connectSolanaWithMobileFallback(): Promise<ConnectedWallet> {
-  const provider = typeof window !== 'undefined' ? window.solana || window.solflare : undefined;
+  const provider = getPhantomProvider();
   if (provider) {
     return connectRealSolanaWallet();
   }
@@ -141,6 +146,26 @@ export async function connectSolanaWithMobileFallback(): Promise<ConnectedWallet
     isDemo: true,
     connectionMode: 'mobile_session',
   };
+}
+
+export async function fetchLiveSolBalance(address: string): Promise<number> {
+  const endpoints = [
+    'https://api.mainnet-beta.solana.com',
+    'https://solana-rpc.publicnode.com',
+  ];
+  for (const url of endpoints) {
+    try {
+      const conn = new Connection(url, 'confirmed');
+      const pubkey = new PublicKey(address);
+      const lamports = await conn.getBalance(pubkey);
+      if (typeof lamports === 'number' && Number.isFinite(lamports)) {
+        return lamports / LAMPORTS_PER_SOL;
+      }
+    } catch {
+      // try next RPC
+    }
+  }
+  return 0;
 }
 
 function mapEvmChainLabel(chainIdHex: string | undefined): string {
@@ -291,28 +316,26 @@ export async function payCreatorFeeViaWallet(
     return { txHash, mode: 'onchain', destination: CREATOR_EVM_WALLET };
   }
 
-  // Real Solana transaction approval pop-up via window.solana.signAndSendTransaction
-  if (payment.walletType === 'solana' && (window.solana || window.solflare)) {
-    const solProvider = window.solana || window.solflare;
-    if (solProvider?.signAndSendTransaction) {
-      const fromPubkey = new PublicKey(wallet.address);
-      const toPubkey = new PublicKey(CREATOR_SOL_WALLET);
-      const lamports = Math.max(10_000, Math.round(Number.parseFloat(nativeToSend) * LAMPORTS_PER_SOL));
-      const blockhash = await getSolanaRecentBlockhash();
+  // Real Solana transaction approval pop-up via window.phantom?.solana || window.solana
+  const solProvider = getPhantomProvider();
+  if (payment.walletType === 'solana' && solProvider?.signAndSendTransaction) {
+    const fromPubkey = new PublicKey(wallet.address);
+    const toPubkey = new PublicKey(CREATOR_SOL_WALLET);
+    const lamports = Math.max(10_000, Math.round(Number.parseFloat(nativeToSend) * LAMPORTS_PER_SOL));
+    const blockhash = await getSolanaRecentBlockhash();
 
-      const tx = new Transaction().add(
-        SystemProgram.transfer({
-          fromPubkey,
-          toPubkey,
-          lamports,
-        })
-      );
-      tx.recentBlockhash = blockhash;
-      tx.feePayer = fromPubkey;
+    const tx = new Transaction().add(
+      SystemProgram.transfer({
+        fromPubkey,
+        toPubkey,
+        lamports,
+      })
+    );
+    tx.recentBlockhash = blockhash;
+    tx.feePayer = fromPubkey;
 
-      const { signature } = await solProvider.signAndSendTransaction(tx);
-      return { txHash: signature, mode: 'onchain', destination: CREATOR_SOL_WALLET };
-    }
+    const { signature } = await solProvider.signAndSendTransaction(tx);
+    return { txHash: signature, mode: 'onchain', destination: CREATOR_SOL_WALLET };
   }
 
   throw new Error(
@@ -373,11 +396,95 @@ interface JupiterQuoteResponse {
 
 function base64ToUint8Array(base64: string): Uint8Array {
   const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
+  const rawTx = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
+    rawTx[i] = binary.charCodeAt(i);
   }
-  return bytes;
+  return rawTx;
+}
+
+export async function getSolanaMintDecimals(mintAddress: string): Promise<number> {
+  if (mintAddress === SOL_WRAPPED_MINT) return 9;
+  if (mintAddress === 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v') return 6; // USDC
+  if (mintAddress === 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263') return 5; // BONK
+  if (mintAddress === 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm') return 6; // WIF
+  try {
+    const conn = new Connection('https://api.mainnet-beta.solana.com', 'confirmed');
+    const info = await conn.getParsedAccountInfo(new PublicKey(mintAddress));
+    const parsed = (info.value?.data as { parsed?: { info?: { decimals?: number } } } | undefined)
+      ?.parsed?.info?.decimals;
+    if (typeof parsed === 'number') return parsed;
+  } catch {
+    // fallback decimals
+  }
+  return 6;
+}
+
+export async function executeJupiterV1Swap(params: {
+  inputMint: string;
+  outputMint: string;
+  amountUi: number;
+  slippageBps?: number;
+  wallet: ConnectedWallet;
+}): Promise<{ txHash: string; outAmountRaw?: string; routeLabel: string }> {
+  const { inputMint, outputMint, amountUi, slippageBps = 100, wallet } = params;
+  const provider = getPhantomProvider();
+  if (!provider?.signAndSendTransaction) {
+    throw new Error('Phantom wallet signAndSendTransaction not available.');
+  }
+
+  const decimals = await getSolanaMintDecimals(inputMint);
+  const amountRaw = Math.max(1, Math.round(amountUi * 10 ** decimals));
+
+  const quoteUrl = `https://lite-api.jup.ag/swap/v1/quote?inputMint=${encodeURIComponent(
+    inputMint
+  )}&outputMint=${encodeURIComponent(outputMint)}&amount=${amountRaw}&slippageBps=${slippageBps}`;
+
+  const qRes = await fetch(quoteUrl);
+  if (!qRes.ok) {
+    throw new Error(`Jupiter quote error (${qRes.status}). Check token pair or try again.`);
+  }
+  const quoteResponse = (await qRes.json()) as JupiterQuoteResponse;
+  if (!quoteResponse?.outAmount) {
+    throw new Error('No Jupiter v1 swap route found for this token pair.');
+  }
+
+  const swapRes = await fetch('https://lite-api.jup.ag/swap/v1/swap', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      quoteResponse,
+      userPublicKey: wallet.address,
+      wrapAndUnwrapSol: true,
+      dynamicComputeUnitLimit: true,
+      prioritizationFeeLamports: 'auto',
+    }),
+  });
+
+  if (!swapRes.ok) {
+    throw new Error(`Jupiter swap build failed (${swapRes.status}).`);
+  }
+
+  const swapJson = (await swapRes.json()) as { swapTransaction?: string };
+  if (!swapJson.swapTransaction) {
+    throw new Error('Jupiter swap API returned no transaction payload.');
+  }
+
+  const rawTx = base64ToUint8Array(swapJson.swapTransaction);
+  const tx = VersionedTransaction.deserialize(rawTx);
+  const { signature } = await provider.signAndSendTransaction(tx);
+
+  const hops = quoteResponse.routePlan?.length || 1;
+  const dexLabel = quoteResponse.routePlan?.[0]?.swapInfo?.label;
+  const routeLabel = dexLabel
+    ? `Jupiter v1 (${dexLabel}${hops > 1 ? ` +${hops - 1}` : ''})`
+    : `Jupiter v1 (${hops}-Hop)`;
+
+  return {
+    txHash: signature,
+    outAmountRaw: quoteResponse.outAmount,
+    routeLabel,
+  };
 }
 
 export async function executeJupiterQuickBuy(params: {
@@ -408,14 +515,14 @@ export async function executeJupiterQuickBuy(params: {
   const teamWalletUsd = feeUsd * 0.2;
   const burnUsd = feeUsd * 0.8 * 0.99;
 
-  // Fetch live Jupiter v6 Anti-MEV quote when Solana route applies
+  // Fetch live Jupiter v1 Lite Quote when Solana route applies
   let jupiterQuote: JupiterQuoteResponse | null = null;
-  let routeLabel = 'Jupiter v6 Anti-MEV';
+  let routeLabel = 'Jupiter v1 Anti-MEV';
   const isSolanaToken = chainId.toLowerCase().includes('solana');
 
   if (isSolanaToken) {
     try {
-      const quoteUrl = `https://quote-api.jup.ag/v6/quote?inputMint=${SOL_WRAPPED_MINT}&outputMint=${encodeURIComponent(
+      const quoteUrl = `https://lite-api.jup.ag/swap/v1/quote?inputMint=${SOL_WRAPPED_MINT}&outputMint=${encodeURIComponent(
         tokenAddress
       )}&amount=${netLamports}&slippageBps=100`;
       const qRes = await fetch(quoteUrl);
@@ -426,12 +533,12 @@ export async function executeJupiterQuickBuy(params: {
           const hops = qJson.routePlan?.length || 1;
           const dexLabel = qJson.routePlan?.[0]?.swapInfo?.label;
           routeLabel = dexLabel
-            ? `Jupiter v6 (${dexLabel}${hops > 1 ? ` +${hops - 1}` : ''})`
-            : `Jupiter v6 Anti-MEV (${hops}-Hop)`;
+            ? `Jupiter v1 (${dexLabel}${hops > 1 ? ` +${hops - 1}` : ''})`
+            : `Jupiter v1 Anti-MEV (${hops}-Hop)`;
         }
       }
     } catch {
-      // Fallback to live DexScreener spot ratio if Jupiter quote endpoint is blocked
+      // Fallback to live DexScreener spot ratio if quote endpoint is offline
     }
   } else {
     routeLabel = `All-Chain 0.5% Router (${chainId})`;
@@ -445,59 +552,55 @@ export async function executeJupiterQuickBuy(params: {
   let destination = CREATOR_SOL_WALLET;
 
   if (wallet && !wallet.isDemo) {
-    if (wallet.provider === 'phantom' && (window.solana || window.solflare)) {
-      const solProvider = window.solana || window.solflare;
-      if (solProvider?.signAndSendTransaction) {
-        // Attempt real Jupiter v6 swap transaction if quote is ready, otherwise sign direct 0.5% fee transfer to Team Wallet
-        if (jupiterQuote) {
-          try {
-            const swapRes = await fetch('https://quote-api.jup.ag/v6/swap', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                quoteResponse: jupiterQuote,
-                userPublicKey: wallet.address,
-                wrapAndUnwrapSol: true,
-                dynamicComputeUnitLimit: true,
-                prioritizationFeeLamports: 'auto',
-              }),
-            });
-            if (swapRes.ok) {
-              const swapJson = (await swapRes.json()) as { swapTransaction?: string };
-              if (swapJson.swapTransaction) {
-                const txBytes = base64ToUint8Array(swapJson.swapTransaction);
-                const versionedTx = VersionedTransaction.deserialize(txBytes);
-                const { signature } = await solProvider.signAndSendTransaction(versionedTx);
-                txHash = signature;
-                mode = 'onchain';
-              }
+    const solProvider = getPhantomProvider();
+    if (wallet.provider === 'phantom' && solProvider?.signAndSendTransaction) {
+      if (jupiterQuote) {
+        try {
+          const swapRes = await fetch('https://lite-api.jup.ag/swap/v1/swap', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              quoteResponse: jupiterQuote,
+              userPublicKey: wallet.address,
+              wrapAndUnwrapSol: true,
+              dynamicComputeUnitLimit: true,
+              prioritizationFeeLamports: 'auto',
+            }),
+          });
+          if (swapRes.ok) {
+            const swapJson = (await swapRes.json()) as { swapTransaction?: string };
+            if (swapJson.swapTransaction) {
+              const rawTx = base64ToUint8Array(swapJson.swapTransaction);
+              const tx = VersionedTransaction.deserialize(rawTx);
+              const { signature } = await solProvider.signAndSendTransaction(tx);
+              txHash = signature;
+              mode = 'onchain';
             }
-          } catch (err) {
-            const msg = err instanceof Error ? err.message.toLowerCase() : '';
-            if (msg.includes('reject') || msg.includes('cancel') || msg.includes('declined')) {
-              throw err;
-            }
-            // Fall through to direct SOL Team Wallet fee authorization if Jupiter RPC / wallet account lacks SOL
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message.toLowerCase() : '';
+          if (msg.includes('reject') || msg.includes('cancel') || msg.includes('declined')) {
+            throw err;
           }
         }
+      }
 
-        if (!txHash) {
-          const fromPubkey = new PublicKey(wallet.address);
-          const toPubkey = new PublicKey(CREATOR_SOL_WALLET);
-          const blockhash = await getSolanaRecentBlockhash();
-          const tx = new Transaction().add(
-            SystemProgram.transfer({
-              fromPubkey,
-              toPubkey,
-              lamports: feeLamports,
-            })
-          );
-          tx.recentBlockhash = blockhash;
-          tx.feePayer = fromPubkey;
-          const { signature } = await solProvider.signAndSendTransaction(tx);
-          txHash = signature;
-          mode = 'onchain';
-        }
+      if (!txHash) {
+        const fromPubkey = new PublicKey(wallet.address);
+        const toPubkey = new PublicKey(CREATOR_SOL_WALLET);
+        const blockhash = await getSolanaRecentBlockhash();
+        const tx = new Transaction().add(
+          SystemProgram.transfer({
+            fromPubkey,
+            toPubkey,
+            lamports: feeLamports,
+          })
+        );
+        tx.recentBlockhash = blockhash;
+        tx.feePayer = fromPubkey;
+        const { signature } = await solProvider.signAndSendTransaction(tx);
+        txHash = signature;
+        mode = 'onchain';
       }
     } else if (wallet.provider === 'metamask' && window.ethereum) {
       const ethEquivalentFee = Math.max(0.00005, (feeSol * solPriceUsd) / 3200).toFixed(6);
@@ -509,7 +612,7 @@ export async function executeJupiterQuickBuy(params: {
   }
 
   if (!txHash) {
-    txHash = `5JupV6${Math.random().toString(36).substring(2, 10)}SafeBuy9X`;
+    txHash = `5JupV1${Math.random().toString(36).substring(2, 10)}SafeBuy9X`;
     mode = 'demo';
     destination = CREATOR_SOL_WALLET;
   }

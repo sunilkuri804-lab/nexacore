@@ -1,11 +1,11 @@
-import { Bot, Flame, Repeat, ShieldCheck } from 'lucide-react';
+import { Crown, Flame, Repeat, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import AllChainSwapTab from './components/AllChainSwapTab';
 import AutonomousFeed from './components/AutonomousFeed';
-import AutoTraderBot from './components/AutoTraderBot';
 import BuybackBurnTab from './components/BuybackBurnTab';
 import ScamShieldTab from './components/ScamShieldTab';
 import TopNav from './components/TopNav';
+import VipAccessTab from './components/VipAccessTab';
 import WalletModal from './components/WalletModal';
 import { NXC_TOKEN_ADDRESS, SWAP_TARGETS, SwapTargetConfig } from './data/nexacoreData';
 import {
@@ -19,7 +19,12 @@ import {
   WalletProviderType,
 } from './types/nexacore';
 import { analyzeTokenAddress } from './utils/securityEngine';
-import { connectSolanaWithMobileFallback, executeJupiterQuickBuy } from './utils/web3Wallet';
+import {
+  connectRealSolanaWallet,
+  connectSolanaWithMobileFallback,
+  executeJupiterQuickBuy,
+  getPhantomProvider,
+} from './utils/web3Wallet';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ToolTab>('scanner');
@@ -42,10 +47,8 @@ export default function App() {
     solAmount: number;
   } | null>(null);
 
-  // Tab 4: Burn session tracker
+  // Tab 3 & 4: $NXC Tokenomics & Burn session + 24/7 AI Auto-Bot configuration
   const [totalBurnedUsdSession, setTotalBurnedUsdSession] = useState(14.8);
-
-  // Tab 3: 24/7 AI Auto-Bot configuration
   const [autoTradeConfig, setAutoTradeConfig] = useState<AutoTradeConfig>({
     enabled: false,
     budgetAmount: 0.5,
@@ -57,9 +60,9 @@ export default function App() {
   const isVipNxcHolder = (connected: ConnectedWallet | null): boolean => {
     if (!connected) return false;
     if (NXC_TOKEN_ADDRESS !== 'COMING_SOON_DEC_7') {
-      return connected.nxcBalance > 0;
+      return connected.nxcBalance >= 50000;
     }
-    return connected.isVipHolder && connected.nxcBalance > 0;
+    return connected.isVipHolder && connected.nxcBalance >= 50000;
   };
 
   const hasVipStatus = isVipNxcHolder(wallet);
@@ -99,6 +102,26 @@ export default function App() {
     }
   }, []);
 
+  const handleConnectPhantomClick = async () => {
+    if (wallet) {
+      setIsWalletModalOpen(true);
+      return;
+    }
+
+    const phantomProvider = getPhantomProvider();
+    if (phantomProvider) {
+      try {
+        const connected = await connectRealSolanaWallet();
+        setWallet(connected);
+        return;
+      } catch {
+        // Fallback to WalletModal (which offers Phantom deep link + retry)
+      }
+    }
+
+    setIsWalletModalOpen(true);
+  };
+
   const runQuickBuySwap = async (
     report: TokenSecurityReport,
     solAmount: number,
@@ -133,7 +156,7 @@ export default function App() {
       return;
     }
 
-    if (typeof window !== 'undefined' && (window.solana || window.solflare)) {
+    if (getPhantomProvider()) {
       try {
         const connected = await connectSolanaWithMobileFallback();
         setWallet(connected);
@@ -141,7 +164,7 @@ export default function App() {
         return;
       } catch (err) {
         setQuickBuyError(
-          err instanceof Error ? err.message : 'Unable to connect wallet for Quick-Buy.'
+          err instanceof Error ? err.message : 'Unable to connect Phantom for Quick-Buy.'
         );
         return;
       }
@@ -171,7 +194,7 @@ export default function App() {
       providerName: provider === 'phantom' ? 'Phantom' : 'MetaMask',
       address,
       chainLabel: provider === 'phantom' ? 'Solana' : 'EVM All-Chain',
-      nxcBalance: vipMode ? 25000 : 0,
+      nxcBalance: vipMode ? 50000 : 0,
       isVipHolder: vipMode,
       isDemo: true,
     };
@@ -191,7 +214,7 @@ export default function App() {
       return {
         ...prev,
         isVipHolder: nextVip,
-        nxcBalance: nextVip ? 25000 : 0,
+        nxcBalance: nextVip ? 50000 : 0,
       };
     });
   };
@@ -241,26 +264,23 @@ export default function App() {
   const TOOL_TABS: { id: ToolTab; label: string; icon: typeof ShieldCheck }[] = [
     { id: 'scanner', label: '1. AI Scanner', icon: ShieldCheck },
     { id: 'swap', label: '2. 0.5% Swap', icon: Repeat },
-    { id: 'autobot', label: '3. 24/7 Auto-Bot', icon: Bot },
-    { id: 'vault', label: '4. $NXC Vault', icon: Flame },
+    { id: 'tokenomics', label: '3. $NXC Tokenomics', icon: Flame },
+    { id: 'vip', label: '4. VIP Access', icon: Crown },
   ];
 
   return (
     <div className="min-h-screen bg-[#06090F] text-slate-100 flex flex-col">
-      {/* Minimal 3-Item Header: Logo, EN/Hindi Toggle, Connect Wallet */}
+      {/* Top Header: NexaCore AI ($NXC), EN / हिंदी Toggle, Connect Phantom */}
       <TopNav
         onSelectHome={() => setActiveTab('scanner')}
         language={language}
         onToggleLanguage={setLanguage}
         wallet={wallet}
-        onOpenWalletModal={() => setIsWalletModalOpen(true)}
+        onConnectPhantomClick={() => void handleConnectPhantomClick()}
       />
 
-      {/* Prominent 4-Tab Switcher Bar Right Below Header */}
-      <nav
-        aria-label="Primary App Tabs"
-        className="border-b border-slate-800/90 bg-[#090F1B]"
-      >
+      {/* 4-Tab Switcher Bar Right Below Header */}
+      <nav aria-label="Primary App Tabs" className="border-b border-slate-800/90 bg-[#090F1B]">
         <div
           className="mx-auto grid max-w-[1200px] grid-cols-2 lg:grid-cols-4 gap-2 px-4 py-3 sm:px-6"
           role="tablist"
@@ -290,7 +310,6 @@ export default function App() {
       </nav>
 
       <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-6 sm:px-6">
-        {/* Render ONLY the Selected Tab's View */}
         <div>
           {activeTab === 'scanner' && (
             <ScamShieldTab
@@ -328,7 +347,7 @@ export default function App() {
                       ? {
                           ...prev,
                           nxcBalance: prev.nxcBalance + nxcReceived,
-                          isVipHolder: prev.nxcBalance + nxcReceived >= 10000 || prev.isVipHolder,
+                          isVipHolder: prev.nxcBalance + nxcReceived >= 50000 || prev.isVipHolder,
                         }
                       : null
                   );
@@ -337,8 +356,16 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'autobot' && (
-            <AutoTraderBot
+          {activeTab === 'tokenomics' && (
+            <BuybackBurnTab
+              totalBurnedUsdSession={totalBurnedUsdSession}
+              wallet={wallet}
+              onConnectPhantom={() => void handleConnectPhantomClick()}
+            />
+          )}
+
+          {activeTab === 'vip' && (
+            <VipAccessTab
               config={autoTradeConfig}
               onUpdateConfig={setAutoTradeConfig}
               onProtocolBurnRecorded={(burnUsd) =>
@@ -347,15 +374,12 @@ export default function App() {
               wallet={wallet}
               isVipHolder={hasVipStatus}
               onOpenWalletModal={() => setIsWalletModalOpen(true)}
+              onSwapNxc={handleOpenSwapNxc}
             />
-          )}
-
-          {activeTab === 'vault' && (
-            <BuybackBurnTab totalBurnedUsdSession={totalBurnedUsdSession} />
           )}
         </div>
 
-        {/* Compact 3-Row Teaser Feed at Bottom */}
+        {/* Compact 3-Row Teaser Feed */}
         <AutonomousFeed language={language} onInspectToken={handleInspectFromFeed} />
       </main>
 
@@ -380,7 +404,7 @@ export default function App() {
         onSwapNxc={handleOpenSwapNxc}
         pendingActionNotice={
           pendingQuickBuy
-            ? `Connect wallet to complete Buy ${pendingQuickBuy.solAmount} SOL of ${pendingQuickBuy.report.symbol} (0.5% Fee)`
+            ? `Connect Phantom to complete Buy ${pendingQuickBuy.solAmount} SOL of ${pendingQuickBuy.report.symbol} (0.5% Fee)`
             : null
         }
       />

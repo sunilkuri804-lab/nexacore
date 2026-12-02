@@ -16,7 +16,11 @@ import {
 } from '../data/nexacoreData';
 import { ConnectedWallet } from '../types/nexacore';
 import { shortenAddress } from '../utils/securityEngine';
-import { fetchLiveSwapTokenPrices, payCreatorFeeViaWallet } from '../utils/web3Wallet';
+import {
+  executeJupiterV1Swap,
+  fetchLiveSwapTokenPrices,
+  payCreatorFeeViaWallet,
+} from '../utils/web3Wallet';
 
 interface AllChainSwapTabProps {
   wallet: ConnectedWallet | null;
@@ -35,6 +39,7 @@ export default function AllChainSwapTab({
   const [toSymbol, setToSymbol] = useState('BONK');
   const [amountIn, setAmountIn] = useState('1.5');
   const [slippage, setSlippage] = useState('0.5%');
+  const [isSellMode, setIsSellMode] = useState(false);
   const [livePrices, setLivePrices] = useState<Record<string, number>>({});
   const [isRefreshingQuote, setIsRefreshingQuote] = useState(false);
   const [isExecutingSwap, setIsExecutingSwap] = useState(false);
@@ -93,8 +98,8 @@ export default function AllChainSwapTab({
       ? [prefillToken, ...SWAP_TARGETS]
       : SWAP_TARGETS;
 
-  const fromAsset = SWAP_ASSETS.find((a) => a.symbol === fromSymbol) ?? SWAP_ASSETS[0];
-  const toAsset =
+  const baseAsset = SWAP_ASSETS.find((a) => a.symbol === fromSymbol) ?? SWAP_ASSETS[0];
+  const targetAsset =
     availableTargets.find(
       (t) =>
         t.symbol === toSymbol &&
@@ -105,19 +110,24 @@ export default function AllChainSwapTab({
     availableTargets.find((t) => t.symbol === toSymbol) ??
     availableTargets[0];
 
-  const liveFromPriceUsd = livePrices[fromAsset.symbol] ?? fromAsset.priceUsd;
-  const liveToPriceUsd =
-    prefillToken && toAsset.contractAddress.toLowerCase() === prefillToken.contractAddress.toLowerCase()
+  const liveBasePriceUsd = livePrices[baseAsset.symbol] ?? baseAsset.priceUsd;
+  const liveTargetPriceUsd =
+    prefillToken && targetAsset.contractAddress.toLowerCase() === prefillToken.contractAddress.toLowerCase()
       ? prefillToken.priceUsd
-      : livePrices[toAsset.symbol] ?? toAsset.priceUsd;
+      : livePrices[targetAsset.symbol] ?? targetAsset.priceUsd;
+
+  const fromAsset = isSellMode ? targetAsset : baseAsset;
+  const toAsset = isSellMode ? baseAsset : targetAsset;
+  const liveFromPriceUsd = isSellMode ? liveTargetPriceUsd : liveBasePriceUsd;
+  const liveToPriceUsd = isSellMode ? liveBasePriceUsd : liveTargetPriceUsd;
 
   const numericIn = Math.max(0, Number.parseFloat(amountIn) || 0);
   const grossUsd = numericIn * liveFromPriceUsd;
-  const protocolFeeUsd = grossUsd * 0.005; // 0.5% fee on scans & swaps
-  const creatorFeeUsd = protocolFeeUsd * 0.2; // 20% Creator Wallet
+  const protocolFeeUsd = grossUsd * 0.005; // 0.5% fee on swaps
+  const creatorFeeUsd = protocolFeeUsd * 0.2; // 20% Team Wallet
   const aiTreasuryUsd = protocolFeeUsd * 0.8; // 80% AI Treasury
   const buybackBurnUsd = aiTreasuryUsd * 0.99; // 99% Permanent Burn
-  const creatorBonusUsd = aiTreasuryUsd * 0.01; // 1% Creator Bonus
+  const creatorBonusUsd = aiTreasuryUsd * 0.01; // 1% Team Wallet
   const netUsd = Math.max(0, grossUsd - protocolFeeUsd);
   const estimatedOut = liveToPriceUsd > 0 ? netUsd / liveToPriceUsd : 0;
 
@@ -125,7 +135,8 @@ export default function AllChainSwapTab({
   const activeCreatorDestination = isSolanaRoute ? CREATOR_SOL_WALLET : CREATOR_EVM_WALLET;
 
   const handlePercentage = (pct: number) => {
-    const val = (fromAsset.balance * pct).toFixed(fromAsset.symbol === 'USDC' ? 2 : 4);
+    const refBal = isSellMode ? 1000 : baseAsset.balance;
+    const val = (refBal * pct).toFixed(fromAsset.symbol === 'USDC' ? 2 : 4);
     setAmountIn(val);
     setTxReceipt(null);
   };
@@ -135,19 +146,43 @@ export default function AllChainSwapTab({
     setSwapError(null);
     setIsExecutingSwap(true);
 
-    const assetKey: PayAsset =
-      fromAsset.symbol === 'SOL' ||
-      fromAsset.symbol === 'ETH' ||
-      fromAsset.symbol === 'BNB' ||
-      fromAsset.symbol === 'USDC'
-        ? (fromAsset.symbol as PayAsset)
-        : 'SOL';
-    const feeNative = Math.max(0.00005, numericIn * 0.005).toFixed(6);
     const paidSummary = `${numericIn} ${fromAsset.symbol}`;
     const receivedSummary = `${estimatedOut.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${toAsset.symbol}`;
     const nxcReceived = toAsset.symbol === 'NXC' ? Math.round(estimatedOut) : 0;
 
     try {
+      // Real Phantom on-chain Solana Buy/Sell via Jupiter lite-api v1 + VersionedTransaction.deserialize(Uint8Array)
+      if (isSolanaRoute && wallet && !wallet.isDemo && wallet.provider === 'phantom') {
+        const slippageBps = slippage === '1.0%' ? 100 : 50;
+        const jupRes = await executeJupiterV1Swap({
+          inputMint: fromAsset.contractAddress,
+          outputMint: toAsset.contractAddress,
+          amountUi: numericIn,
+          slippageBps,
+          wallet,
+        });
+        setTxReceipt({
+          hash: jupRes.txHash,
+          paid: paidSummary,
+          received: receivedSummary,
+          burnUsd: `$${buybackBurnUsd.toFixed(2)}`,
+        });
+        onFeeApproved();
+        onSwapSuccess(nxcReceived, buybackBurnUsd);
+        return;
+      }
+
+      const assetKey: PayAsset =
+        fromAsset.symbol === 'SOL' ||
+        fromAsset.symbol === 'ETH' ||
+        fromAsset.symbol === 'BNB' ||
+        fromAsset.symbol === 'USDC'
+          ? (fromAsset.symbol as PayAsset)
+          : isSolanaRoute
+          ? 'SOL'
+          : 'ETH';
+      const feeNative = Math.max(0.00005, numericIn * 0.005).toFixed(6);
+
       const res = await payCreatorFeeViaWallet(assetKey, wallet, feeNative);
       setTxReceipt({
         hash: res.txHash,
@@ -214,21 +249,39 @@ export default function AllChainSwapTab({
             </span>
           </div>
           <div className="mt-3 flex items-center justify-between gap-3">
-            <select
-              value={fromSymbol}
-              onChange={(e) => {
-                setFromSymbol(e.target.value);
-                setTxReceipt(null);
-              }}
-              className="rounded-lg border border-slate-700 bg-[#0F1726] px-3 py-2.5 font-mono text-sm font-bold text-white focus:border-cyan-400 focus:outline-none"
-              aria-label="Pay asset"
-            >
-              {SWAP_ASSETS.map((a) => (
-                <option key={a.symbol} value={a.symbol}>
-                  {a.symbol} — {a.name}
-                </option>
-              ))}
-            </select>
+            {isSellMode ? (
+              <select
+                value={toSymbol}
+                onChange={(e) => {
+                  setToSymbol(e.target.value);
+                  setTxReceipt(null);
+                }}
+                className="rounded-lg border border-slate-700 bg-[#0F1726] px-3 py-2.5 font-mono text-sm font-bold text-white focus:border-cyan-400 focus:outline-none"
+                aria-label="Pay asset"
+              >
+                {availableTargets.map((t) => (
+                  <option key={`${t.symbol}-${t.contractAddress}`} value={t.symbol}>
+                    ${t.symbol} — {t.name} ({t.chain})
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <select
+                value={fromSymbol}
+                onChange={(e) => {
+                  setFromSymbol(e.target.value);
+                  setTxReceipt(null);
+                }}
+                className="rounded-lg border border-slate-700 bg-[#0F1726] px-3 py-2.5 font-mono text-sm font-bold text-white focus:border-cyan-400 focus:outline-none"
+                aria-label="Pay asset"
+              >
+                {SWAP_ASSETS.map((a) => (
+                  <option key={a.symbol} value={a.symbol}>
+                    {a.symbol} — {a.name}
+                  </option>
+                ))}
+              </select>
+            )}
 
             <input
               type="number"
@@ -266,11 +319,19 @@ export default function AllChainSwapTab({
           </div>
         </div>
 
-        {/* Route Divider Icon */}
+        {/* Route Divider / Flip Buy-Sell Icon */}
         <div className="my-2 flex justify-center">
-          <div className="rounded-lg border border-slate-800 bg-[#0D1524] p-2 text-cyan-400">
+          <button
+            type="button"
+            onClick={() => {
+              setIsSellMode((prev) => !prev);
+              setTxReceipt(null);
+            }}
+            title="Flip Buy / Sell direction"
+            className="rounded-lg border border-slate-800 bg-[#0D1524] p-2 text-cyan-400 hover:border-cyan-500/50 hover:text-cyan-300 transition-colors cursor-pointer"
+          >
             <ArrowDownUp className="h-4 w-4" aria-hidden="true" />
-          </div>
+          </button>
         </div>
 
         {/* You Receive */}
@@ -280,21 +341,39 @@ export default function AllChainSwapTab({
             <span className="font-mono text-emerald-400">Live On-Chain Price Ratio</span>
           </div>
           <div className="mt-3 flex items-center justify-between gap-3">
-            <select
-              value={toSymbol}
-              onChange={(e) => {
-                setToSymbol(e.target.value);
-                setTxReceipt(null);
-              }}
-              className="rounded-lg border border-slate-700 bg-[#0F1726] px-3 py-2.5 font-mono text-sm font-bold text-cyan-300 focus:border-cyan-400 focus:outline-none"
-              aria-label="Receive asset"
-            >
-              {availableTargets.map((t) => (
-                <option key={`${t.symbol}-${t.contractAddress}`} value={t.symbol}>
-                  ${t.symbol} — {t.name} ({t.chain})
-                </option>
-              ))}
-            </select>
+            {isSellMode ? (
+              <select
+                value={fromSymbol}
+                onChange={(e) => {
+                  setFromSymbol(e.target.value);
+                  setTxReceipt(null);
+                }}
+                className="rounded-lg border border-slate-700 bg-[#0F1726] px-3 py-2.5 font-mono text-sm font-bold text-cyan-300 focus:border-cyan-400 focus:outline-none"
+                aria-label="Receive asset"
+              >
+                {SWAP_ASSETS.map((a) => (
+                  <option key={a.symbol} value={a.symbol}>
+                    {a.symbol} — {a.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <select
+                value={toSymbol}
+                onChange={(e) => {
+                  setToSymbol(e.target.value);
+                  setTxReceipt(null);
+                }}
+                className="rounded-lg border border-slate-700 bg-[#0F1726] px-3 py-2.5 font-mono text-sm font-bold text-cyan-300 focus:border-cyan-400 focus:outline-none"
+                aria-label="Receive asset"
+              >
+                {availableTargets.map((t) => (
+                  <option key={`${t.symbol}-${t.contractAddress}`} value={t.symbol}>
+                    ${t.symbol} — {t.name} ({t.chain})
+                  </option>
+                ))}
+              </select>
+            )}
 
             <div className="font-mono text-2xl font-bold tabular-nums text-emerald-400 text-right truncate">
               {estimatedOut.toLocaleString(undefined, { maximumFractionDigits: 2 })}

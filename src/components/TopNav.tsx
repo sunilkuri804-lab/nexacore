@@ -7,7 +7,7 @@ interface TopNavProps {
   language: Language;
   onToggleLanguage: (lang: Language) => void;
   wallet: ConnectedWallet | null;
-  onOpenWalletModal: () => void;
+  onConnectPhantomClick: () => void;
 }
 
 export default function TopNav({
@@ -15,7 +15,7 @@ export default function TopNav({
   language,
   onToggleLanguage,
   wallet,
-  onOpenWalletModal,
+  onConnectPhantomClick,
 }: TopNavProps) {
   return (
     <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#06090F]/95 backdrop-blur-md">
@@ -32,7 +32,7 @@ export default function TopNav({
           </span>
         </button>
 
-        {/* Item 2 & 3: EN / हिंदी Toggle + Connect Wallet Button */}
+        {/* Item 2 & 3: EN / हिंदी Toggle + Connect Phantom Button */}
         <div className="flex items-center gap-2.5 shrink-0">
           <div
             className="inline-flex rounded-lg border border-slate-800 bg-[#0B121F] p-0.5 text-xs font-semibold"
@@ -61,7 +61,7 @@ export default function TopNav({
 
           <button
             type="button"
-            onClick={onOpenWalletModal}
+            onClick={onConnectPhantomClick}
             className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               wallet
                 ? 'border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
@@ -75,7 +75,7 @@ export default function TopNav({
                 {wallet.isVipHolder ? ' · VIP' : ''}
               </span>
             ) : (
-              <span>Connect Wallet</span>
+              <span>Connect Phantom</span>
             )}
           </button>
         </div>

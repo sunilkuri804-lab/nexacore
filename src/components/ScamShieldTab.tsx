@@ -432,7 +432,7 @@ export default function ScamShieldTab({
                 onClick={onOpenVipSwapModal}
                 className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer"
               >
-                🤖 Hold 10,000 $NXC to unlock 24/7 AI Auto-Bot →
+                🤖 Hold 50,000 $NXC to unlock 24/7 AI Auto-Bot →
               </button>
             </div>
           </div>

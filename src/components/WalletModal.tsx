@@ -110,7 +110,7 @@ export default function WalletModal({
         {/* Real $NXC Contract Verification Box */}
         <div className="mt-4 rounded-lg border border-cyan-500/30 bg-[#070D17] px-3.5 py-2.5 text-xs space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-slate-400">VIP Token Contract (10,000+ $NXC)</span>
+            <span className="text-slate-400">VIP Token Contract (50,000+ $NXC)</span>
             <span className="font-mono font-semibold text-cyan-300">Auto-Trader Pro Gate</span>
           </div>
           <div className="font-mono text-[11px] text-slate-200 break-all">
@@ -125,7 +125,7 @@ export default function WalletModal({
               }}
               className="w-full rounded-md border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25 transition-colors cursor-pointer"
             >
-              ⚡ Buy / Swap 10,000 $NXC Now (0.5% Fee) →
+              ⚡ Buy / Swap 50,000 $NXC Now (0.5% Fee) →
             </button>
           )}
         </div>
@@ -237,7 +237,7 @@ export default function WalletModal({
               >
                 <div>
                   <div className="text-sm font-medium text-slate-100">Demo Wallet (VIP $NXC Holder)</div>
-                  <div className="text-xs text-slate-500">25,000 $NXC · Unlocks 24/7 AI Auto-Trader Pro Mode</div>
+                  <div className="text-xs text-slate-500">50,000 $NXC · Unlocks 24/7 AI Auto-Trader Pro Mode</div>
                 </div>
                 <span className="font-mono text-xs text-cyan-400">Use Demo</span>
               </button>

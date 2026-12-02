@@ -1,4 +1,4 @@
-export type ToolTab = 'scanner' | 'swap' | 'autobot' | 'vault';
+export type ToolTab = 'scanner' | 'swap' | 'tokenomics' | 'vip';
 
 export type Language = 'en' | 'hi';
 
@@ -208,6 +208,9 @@ export interface EvmBrowserProvider {
 
 declare global {
   interface Window {
+    phantom?: {
+      solana?: SolanaBrowserProvider;
+    };
     solana?: SolanaBrowserProvider;
     solflare?: SolanaBrowserProvider;
     ethereum?: EvmBrowserProvider;

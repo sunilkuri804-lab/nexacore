@@ -446,7 +446,7 @@ export default function AutoTraderBot({
               onClick={onOpenWalletModal}
               className="rounded-lg border border-amber-400/50 bg-amber-500/15 px-3 py-2.5 text-xs font-bold text-amber-300 hover:bg-amber-500/25 transition-colors cursor-pointer whitespace-nowrap"
             >
-              👑 Unlock VIP (10,000 $NXC)
+              👑 Unlock VIP (50,000 $NXC)
             </button>
           )}
           <button
