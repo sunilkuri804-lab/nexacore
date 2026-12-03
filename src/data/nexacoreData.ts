@@ -2,8 +2,9 @@ import { LiveFeedItem } from '../types/nexacore';
 
 export const NXC_TOKEN_ADDRESS = 'COMING_SOON_DEC_7';
 
-export const CREATOR_SOL_WALLET = '9XEcqn4CfftDGx3DJLdHgPc7KoF9YPUgeQvHaBztCEt2';
-export const CREATOR_EVM_WALLET = '0x8deed14234e7fa1a5efbf4e6de2a7dfd19e56f1f';
+export const TEAM_SOL_WALLET = '9XEcqn4CfftDGx3DJLdHgPc7KoF9YPUgeQvHaBztCEt2';
+export const TEAM_EVM_WALLET = '0x8deed14234e7fa1a5efbf4e6de2a7dfd19e56f1f';
+export const BURN_ADDRESS = '1nc1nerator11111111111111111111111111111111';
 
 export interface DemoTokenPreset {
   label: string;
@@ -72,7 +73,7 @@ export const PAYMENT_WALLETS: Record<
   }
 > = {
   SOL: {
-    address: CREATOR_SOL_WALLET,
+    address: TEAM_SOL_WALLET,
     amount: '0.0018 SOL',
     nativeAmount: '0.0018',
     usdValue: '$0.30',
@@ -81,7 +82,7 @@ export const PAYMENT_WALLETS: Record<
     walletType: 'solana',
   },
   USDC: {
-    address: CREATOR_EVM_WALLET,
+    address: TEAM_EVM_WALLET,
     amount: '0.30 USDC',
     nativeAmount: '0.30',
     usdValue: '$0.30',
@@ -91,7 +92,7 @@ export const PAYMENT_WALLETS: Record<
     evmChainHex: '0x2105',
   },
   ETH: {
-    address: CREATOR_EVM_WALLET,
+    address: TEAM_EVM_WALLET,
     amount: '0.00010 ETH',
     nativeAmount: '0.00010',
     usdValue: '$0.30',
@@ -101,7 +102,7 @@ export const PAYMENT_WALLETS: Record<
     evmChainHex: '0x1',
   },
   BNB: {
-    address: CREATOR_EVM_WALLET,
+    address: TEAM_EVM_WALLET,
     amount: '0.00048 BNB',
     nativeAmount: '0.00048',
     usdValue: '$0.30',

@@ -4,7 +4,9 @@ import { SOLANA_TRADE_TOKENS, SwapTargetConfig } from '../data/nexacoreData';
 import { ConnectedWallet, TokenSecurityReport } from '../types/nexacore';
 import { formatTokenPrice, shortenAddress } from '../utils/securityEngine';
 import {
+  calculateFeeRoutingSplit,
   executeMultiChainSwap,
+  FeeRoutingSplit,
   fetchEvmErc20DecimalsAndBalance,
   fetchEvmNativeBalance,
   fetchLiveSolBalance,
@@ -36,6 +38,7 @@ interface PendingManualApproval {
   inputSymbol: string;
   estimatedUsd: number;
   feeUsd: number;
+  feeSplitUsd: FeeRoutingSplit;
 }
 
 function defaultNativePrice(nativeSymbol: string): number {
@@ -155,7 +158,12 @@ export default function AllChainSwapTab({
   const grossTradeUsd =
     side === 'buy' ? numericAmount * nativeUsdPrice : numericAmount * tokenPriceUsd;
   const protocolFeeUsd = grossTradeUsd * 0.005;
-  const estimatedBurnUsd = protocolFeeUsd * 0.8 * 0.99;
+  const manualFeeSplitUsd = calculateFeeRoutingSplit({
+    chainId: activeChainId,
+    amount: grossTradeUsd,
+    includeAiProfitShare: false,
+  });
+  const estimatedBurnUsd = manualFeeSplitUsd.buybackBurnNinetyNinePct;
 
   const buyPresets = chainMeta.isSolana ? [0.1, 0.5, 1.0] : [0.02, 0.05, 0.25];
 
@@ -190,6 +198,7 @@ export default function AllChainSwapTab({
       inputSymbol: side === 'buy' ? chainMeta.nativeSymbol : tokenSymbol,
       estimatedUsd: grossTradeUsd,
       feeUsd: protocolFeeUsd,
+      feeSplitUsd: manualFeeSplitUsd,
     });
   };
 
@@ -365,26 +374,38 @@ export default function AllChainSwapTab({
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/90 bg-[#06090F] px-3 py-2 font-mono text-[11px] text-slate-300">
-            <span>
-              Est. Value:{' '}
-              <strong className="text-white tabular-nums">
-                ${grossTradeUsd.toLocaleString('en-US', { maximumFractionDigits: 2 })}
-              </strong>
-            </span>
-            <span>
-              0.5% Protocol Fee:{' '}
-              <strong className="text-cyan-300 tabular-nums">
-                -{feeAmountUi.toFixed(6)} {side === 'buy' ? chainMeta.nativeSymbol : tokenSymbol} ($
-                {protocolFeeUsd.toFixed(3)})
-              </strong>
-            </span>
-            <span>
-              Net Swap:{' '}
-              <strong className="text-emerald-300 tabular-nums">
-                {netSwapAmountUi.toFixed(6)} {side === 'buy' ? chainMeta.nativeSymbol : tokenSymbol}
-              </strong>
-            </span>
+          <div className="space-y-1.5 rounded-lg border border-slate-800/90 bg-[#06090F] px-3 py-2 font-mono text-[11px] text-slate-300">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                Est. Value:{' '}
+                <strong className="text-white tabular-nums">
+                  ${grossTradeUsd.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                </strong>
+              </span>
+              <span>
+                0.5% Protocol Fee:{' '}
+                <strong className="text-cyan-300 tabular-nums">
+                  -{feeAmountUi.toFixed(6)} {side === 'buy' ? chainMeta.nativeSymbol : tokenSymbol} ($
+                  {protocolFeeUsd.toFixed(3)})
+                </strong>
+              </span>
+              <span>
+                Net Swap:{' '}
+                <strong className="text-emerald-300 tabular-nums">
+                  {netSwapAmountUi.toFixed(6)} {side === 'buy' ? chainMeta.nativeSymbol : tokenSymbol}
+                </strong>
+              </span>
+            </div>
+            <div className="border-t border-slate-800/80 pt-1.5 text-[10px] text-slate-400 flex flex-wrap items-center justify-between gap-1">
+              <span>
+                Split: <strong className="text-cyan-300">20% → Team Wallet</strong> (
+                {shortenAddress(manualFeeSplitUsd.teamWalletAddress, 6, 4)})
+              </span>
+              <span>
+                <strong className="text-emerald-300">80% → $NXC Buyback</strong> (1% Team Wallet · 99% Burn{' '}
+                {shortenAddress(manualFeeSplitUsd.burnAddress, 6, 4)})
+              </span>
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -538,7 +559,19 @@ export default function AllChainSwapTab({
                   {pendingApproval.feeUsd.toFixed(4)})
                 </span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between text-[11px] text-slate-400">
+                <span>↳ 20% to Team Wallet ({shortenAddress(pendingApproval.feeSplitUsd.teamWalletAddress, 5, 4)})</span>
+                <span className="text-cyan-200 tabular-nums">
+                  ${pendingApproval.feeSplitUsd.swapFeeTeamDirect.toFixed(4)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-slate-400">
+                <span>↳ 80% $NXC Buyback (1% Team · 99% Burn)</span>
+                <span className="text-emerald-300 tabular-nums">
+                  ${pendingApproval.feeSplitUsd.swapFeeBuybackTreasury.toFixed(4)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between border-t border-slate-800 pt-2">
                 <span className="text-slate-400">Net Swap Amount</span>
                 <span className="font-bold text-emerald-300 tabular-nums">
                   {pendingApproval.netAmountUi.toFixed(6)} {pendingApproval.inputSymbol}

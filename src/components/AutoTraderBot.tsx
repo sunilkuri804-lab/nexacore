@@ -13,10 +13,10 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { CREATOR_EVM_WALLET, CREATOR_SOL_WALLET } from '../data/nexacoreData';
+import { TEAM_EVM_WALLET, TEAM_SOL_WALLET } from '../data/nexacoreData';
 import { AutoTradeConfig, AutoTradeLogEntry, ConnectedWallet } from '../types/nexacore';
 import { formatTokenPrice, shortenAddress } from '../utils/securityEngine';
-import { payCreatorFeeViaWallet } from '../utils/web3Wallet';
+import { payTeamFeeViaWallet } from '../utils/web3Wallet';
 import LivePriceChart, { PricePoint } from './LivePriceChart';
 
 interface AutoTraderBotProps {
@@ -699,7 +699,7 @@ export default function AutoTraderBot({
           <div className="border-b border-slate-800/80 bg-[#060B13] px-4 py-2.5 text-[11px] font-mono space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-slate-400">
-                20% Team Wallet Routing: <span className="text-cyan-300">SOL {shortenAddress(CREATOR_SOL_WALLET, 6, 4)}</span> · <span className="text-emerald-300">EVM {shortenAddress(CREATOR_EVM_WALLET, 6, 4)}</span>
+                20% Team Wallet Routing: <span className="text-cyan-300">SOL {shortenAddress(TEAM_SOL_WALLET, 6, 4)}</span> · <span className="text-emerald-300">EVM {shortenAddress(TEAM_EVM_WALLET, 6, 4)}</span>
               </div>
               {stats.creatorPayoutUsd > 0 && (
                 <button
@@ -713,7 +713,7 @@ export default function AutoTraderBot({
                     setIsSettling(true);
                     try {
                       const asset = wallet.provider === 'phantom' ? 'SOL' : 'USDC';
-                      const res = await payCreatorFeeViaWallet(asset, wallet);
+                      const res = await payTeamFeeViaWallet(asset, wallet);
                       setSettleReceipt(`Settled to Team Wallet ${shortenAddress(res.destination, 6, 4)} (${res.txHash.slice(0, 12)}...)`);
                     } catch (err) {
                       setSettleReceipt(err instanceof Error ? err.message : 'Settlement cancelled.');

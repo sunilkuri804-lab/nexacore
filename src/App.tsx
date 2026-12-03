@@ -6,9 +6,12 @@ import StepThreeVipTokenomics from './components/StepThreeVipTokenomics';
 import TopNav from './components/TopNav';
 import WalletModal from './components/WalletModal';
 import {
+  BURN_ADDRESS,
   NXC_TOKEN_ADDRESS,
   SWAP_TARGETS,
   SwapTargetConfig,
+  TEAM_EVM_WALLET,
+  TEAM_SOL_WALLET,
 } from './data/nexacoreData';
 import {
   ConnectedWallet,
@@ -262,30 +265,53 @@ export default function App() {
         />
       </main>
 
-      {/* BOTTOM FOOTER — $NXC Tokenomics */}
+      {/* BOTTOM FOOTER — $NXC Tokenomics & Burn */}
       <footer className="border-t border-slate-800/80 bg-[#05080F] mt-4">
         <div className="mx-auto max-w-[1080px] px-4 py-6 sm:px-6">
-          <div className="rounded-2xl border border-slate-800 bg-[#0B121F] p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-1">
-              <div className="font-mono text-xs font-bold uppercase tracking-wider text-cyan-400">
-                $NXC Tokenomics
+          <div className="rounded-2xl border border-slate-800 bg-[#0B121F] p-5 space-y-4">
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <div className="font-mono text-xs font-bold uppercase tracking-wider text-cyan-400">
+                  $NXC Tokenomics &amp; Burn
+                </div>
+                <div className="font-display text-lg font-bold text-white">
+                  Total Supply: 5,000,000,000 (500 Crore / 5B $NXC)
+                </div>
               </div>
-              <div className="font-display text-lg font-bold text-white">
-                Total Supply: 5,000,000,000 (500 Crore / 5B $NXC)
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 font-mono text-xs sm:text-sm">
+                <div className="rounded-xl border border-cyan-400/50 bg-cyan-500/15 px-4 py-3 text-cyan-100 font-extrabold shadow-[0_0_20px_rgba(6,182,212,0.16)]">
+                  🔒 80% Public Liquidity Pool (400 Crore / 4B $NXC) — Locked for 12 Months on
+                  Meteora
+                </div>
+                <div className="rounded-xl border border-emerald-400/50 bg-emerald-500/15 px-4 py-3 text-emerald-100 font-extrabold shadow-[0_0_20px_rgba(16,185,129,0.16)]">
+                  🔒 20% Team / Growth Allocation (100 Crore / 1B $NXC) — Locked for 12 Months
+                  (Zero Team Dump)
+                </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 font-mono text-xs">
-              <div className="rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-4 py-2.5 text-cyan-200 font-bold">
-                80% Public Liquidity Pool (400 Crore / 4B $NXC)
+            <div className="rounded-xl border border-emerald-500/30 bg-[#06090F] px-4 py-3 text-xs sm:text-sm text-slate-200 leading-relaxed">
+              🔥 <strong className="text-emerald-300">Deflationary Buyback &amp; Burn:</strong> Of
+              the 0.5% Swap Fee, 20% goes to Team Wallet &amp; 80% buys back $NXC (1% of bought
+              tokens to Team Wallet before 99% permanent Burn). 100% of the 0.3% AI Profit Share
+              goes to Team Wallet.
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-3 font-mono text-[11px] text-slate-300">
+              <div className="rounded-lg border border-slate-800 bg-[#06090F] px-3 py-2 break-all">
+                <span className="text-slate-400">Solana Team Wallet: </span>
+                <span className="text-cyan-300">{TEAM_SOL_WALLET}</span>
               </div>
-              <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-2.5 text-emerald-200 font-bold">
-                20% Creator / Growth (100 Crore / 1B $NXC)
+              <div className="rounded-lg border border-slate-800 bg-[#06090F] px-3 py-2 break-all">
+                <span className="text-slate-400">EVM Multi-Chain Team Wallet: </span>
+                <span className="text-emerald-300">{TEAM_EVM_WALLET}</span>
+              </div>
+              <div className="rounded-lg border border-slate-800 bg-[#06090F] px-3 py-2 break-all">
+                <span className="text-slate-400">Burn Address: </span>
+                <span className="text-amber-300">{BURN_ADDRESS}</span>
               </div>
             </div>
-          </div>
-          <div className="mt-3 text-center font-mono text-[11px] text-slate-500">
-            NexaCore AI ($NXC) · 0.5% Protocol Fee per Approved On-Chain Swap · English Terminal
           </div>
         </div>
       </footer>

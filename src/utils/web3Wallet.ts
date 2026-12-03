@@ -9,12 +9,13 @@ import {
   VersionedTransaction,
 } from '@solana/web3.js';
 import {
-  CREATOR_EVM_WALLET,
-  CREATOR_SOL_WALLET,
+  BURN_ADDRESS,
   NXC_TOKEN_ADDRESS,
   PAYMENT_WALLETS,
   PayAsset,
   SOLANA_TRADE_TOKENS,
+  TEAM_EVM_WALLET,
+  TEAM_SOL_WALLET,
 } from '../data/nexacoreData';
 import {
   ConnectedWallet,
@@ -273,7 +274,7 @@ async function getSolanaRecentBlockhash(): Promise<Blockhash> {
   return '11111111111111111111111111111111' as Blockhash;
 }
 
-export async function payCreatorFeeViaWallet(
+export async function payTeamFeeViaWallet(
   asset: PayAsset,
   wallet: ConnectedWallet | null,
   overrideNativeAmount?: string
@@ -293,16 +294,16 @@ export async function payCreatorFeeViaWallet(
         params: [
           {
             from: wallet.address,
-            to: CREATOR_EVM_WALLET,
+            to: TEAM_EVM_WALLET,
             value: toHexWei(nativeToSend),
           },
         ],
       })) as string;
-      return { txHash, mode: 'onchain', destination: CREATOR_EVM_WALLET };
+      return { txHash, mode: 'onchain', destination: TEAM_EVM_WALLET };
     }
 
     // USDC ERC-20 transfer calldata: transfer(address,uint256) = 0xa9059cbb
-    const cleanTo = CREATOR_EVM_WALLET.toLowerCase().replace('0x', '').padStart(64, '0');
+    const cleanTo = TEAM_EVM_WALLET.toLowerCase().replace('0x', '').padStart(64, '0');
     const usdcUnits = BigInt(Math.max(1000, Math.round(Number.parseFloat(nativeToSend) * 1_000_000)));
     const amountHex = usdcUnits.toString(16).padStart(64, '0');
     const txHash = (await window.ethereum.request({
@@ -315,14 +316,14 @@ export async function payCreatorFeeViaWallet(
         },
       ],
     })) as string;
-    return { txHash, mode: 'onchain', destination: CREATOR_EVM_WALLET };
+    return { txHash, mode: 'onchain', destination: TEAM_EVM_WALLET };
   }
 
   // Real Solana transaction approval pop-up via window.phantom?.solana || window.solana
   const solProvider = getPhantomProvider();
   if (payment.walletType === 'solana' && solProvider?.signAndSendTransaction) {
     const fromPubkey = new PublicKey(wallet.address);
-    const toPubkey = new PublicKey(CREATOR_SOL_WALLET);
+    const toPubkey = new PublicKey(TEAM_SOL_WALLET);
     const lamports = Math.max(10_000, Math.round(Number.parseFloat(nativeToSend) * LAMPORTS_PER_SOL));
     const blockhash = await getSolanaRecentBlockhash();
 
@@ -337,7 +338,7 @@ export async function payCreatorFeeViaWallet(
     tx.feePayer = fromPubkey;
 
     const { signature } = await solProvider.signAndSendTransaction(tx);
-    return { txHash: signature, mode: 'onchain', destination: CREATOR_SOL_WALLET };
+    return { txHash: signature, mode: 'onchain', destination: TEAM_SOL_WALLET };
   }
 
   throw new Error(
@@ -598,7 +599,7 @@ export async function executeJupiterQuickBuy(params: {
     feeUsd,
     teamWalletUsd,
     burnUsd,
-    destination: CREATOR_SOL_WALLET,
+    destination: TEAM_SOL_WALLET,
     timestamp: new Date().toLocaleTimeString([], {
       hour: '2-digit',
       minute: '2-digit',
@@ -1075,6 +1076,46 @@ function decimalToBaseUnits(amountUi: number, decimals: number): string {
   return raw > BigInt(0) ? raw.toString() : '1';
 }
 
+export interface FeeRoutingSplit {
+  teamWalletAddress: string;
+  burnAddress: string;
+  swapFeeAmount: number;
+  swapFeeTeamDirect: number;
+  swapFeeBuybackTreasury: number;
+  buybackTeamOnePct: number;
+  buybackBurnNinetyNinePct: number;
+  aiProfitShareAmount: number;
+  totalTeamWalletAmount: number;
+}
+
+export function calculateFeeRoutingSplit(params: {
+  chainId: string;
+  amount: number;
+  includeAiProfitShare?: boolean;
+}): FeeRoutingSplit {
+  const { chainId, amount, includeAiProfitShare = false } = params;
+  const meta = getMultiChainMeta(chainId);
+  const swapFeeAmount = amount * 0.005; // 0.5% Protocol Swap Fee
+  const swapFeeTeamDirect = swapFeeAmount * 0.2; // 20% of 0.5% = 0.10% -> Team Wallet
+  const swapFeeBuybackTreasury = swapFeeAmount * 0.8; // 80% of 0.5% = 0.40% -> $NXC Buyback Treasury
+  const buybackTeamOnePct = swapFeeBuybackTreasury * 0.01; // 1% of bought-back $NXC -> Team Wallet
+  const buybackBurnNinetyNinePct = swapFeeBuybackTreasury * 0.99; // 99% of bought-back $NXC -> Permanent Burn
+  const aiProfitShareAmount = includeAiProfitShare ? amount * 0.003 : 0; // 0.3% AI Profit Share -> 100% Team Wallet
+  const totalTeamWalletAmount = swapFeeTeamDirect + buybackTeamOnePct + aiProfitShareAmount;
+
+  return {
+    teamWalletAddress: meta.isSolana ? TEAM_SOL_WALLET : TEAM_EVM_WALLET,
+    burnAddress: BURN_ADDRESS,
+    swapFeeAmount,
+    swapFeeTeamDirect,
+    swapFeeBuybackTreasury,
+    buybackTeamOnePct,
+    buybackBurnNinetyNinePct,
+    aiProfitShareAmount,
+    totalTeamWalletAmount,
+  };
+}
+
 export async function executeMultiChainSwap(params: {
   chainId: string;
   tokenAddress: string;
@@ -1089,12 +1130,18 @@ export async function executeMultiChainSwap(params: {
   walletAddress: string;
   feeAmountUi: number;
   netAmountUi: number;
+  feeSplit: FeeRoutingSplit;
 }> {
   const { chainId, tokenAddress, tokenSymbol, side, amountUi, feeBps = 50 } = params;
   const meta = getMultiChainMeta(chainId);
   const feeRate = Math.max(0, Math.min(500, feeBps)) / 10000;
   const feeAmountUi = amountUi * feeRate;
   const netAmountUi = Math.max(0, amountUi - feeAmountUi);
+  const feeSplit = calculateFeeRoutingSplit({
+    chainId,
+    amount: amountUi,
+    includeAiProfitShare: feeBps >= 80,
+  });
 
   if (meta.isSolana) {
     const res = await executeJupiterV1Swap({
@@ -1110,6 +1157,7 @@ export async function executeMultiChainSwap(params: {
       walletAddress: res.walletAddress,
       feeAmountUi,
       netAmountUi,
+      feeSplit,
     };
   }
 
@@ -1233,6 +1281,7 @@ export async function executeMultiChainSwap(params: {
     walletAddress: userAddress,
     feeAmountUi,
     netAmountUi,
+    feeSplit,
   };
 }
 

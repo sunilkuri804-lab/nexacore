@@ -19,8 +19,10 @@ import {
   shortenAddress,
 } from '../utils/securityEngine';
 import {
+  calculateFeeRoutingSplit,
   discoverMultiChainTokens,
   executeMultiChainSwap,
+  FeeRoutingSplit,
   fetchEvmErc20DecimalsAndBalance,
   fetchLiveSwapTokenPrices,
   fetchSolanaSplTokenBalance,
@@ -82,6 +84,7 @@ interface PendingBotTradeApproval {
   protocolFeeUsd: number;
   aiProfitShareUsd: number;
   feeUsd: number;
+  feeSplit: FeeRoutingSplit;
   pnlPct?: number;
 }
 
@@ -194,6 +197,18 @@ export default function StepThreeVipTokenomics({
       ? configuredTradeUsd / activeChartNativeUsd
       : 0;
 
+  const activeChainIdForPreview =
+    chainFilter === 'ALL'
+      ? selectedReport?.chainId || 'solana'
+      : chainFilter === 'BTC'
+      ? 'ethereum'
+      : chainFilter.toLowerCase();
+  const botFeeSplitPreview = calculateFeeRoutingSplit({
+    chainId: activeChainIdForPreview,
+    amount: configuredTradeUsd,
+    includeAiProfitShare: true,
+  });
+
   const handleSearchWatchlist = async (e: React.FormEvent) => {
     e.preventDefault();
     const q = watchlistQuery.trim();
@@ -287,9 +302,13 @@ export default function StepThreeVipTokenomics({
               : 1;
 
           const sellUsd = estimatedTokenQty * currentPrice;
-          const protocolFeeUsd = sellUsd * 0.005;
-          const aiProfitShareUsd = sellUsd * 0.003;
-          const totalFeeUsd = protocolFeeUsd + aiProfitShareUsd;
+          const sellFeeSplit = calculateFeeRoutingSplit({
+            chainId: openPosition.chainId,
+            amount: sellUsd,
+            includeAiProfitShare: true,
+          });
+          const totalFeeUsd =
+            sellFeeSplit.swapFeeAmount + sellFeeSplit.aiProfitShareAmount;
           const amtUi = Number(estimatedTokenQty.toFixed(6));
           const noticeText = `🤖 AI Bot Triggered (${triggerLabel}): SELLING $${sellUsd.toFixed(
             2
@@ -311,9 +330,10 @@ export default function StepThreeVipTokenomics({
             amountUi: amtUi,
             netAmountUi: Number((amtUi * 0.992).toFixed(6)),
             inputSymbol: openPosition.symbol,
-            protocolFeeUsd,
-            aiProfitShareUsd,
+            protocolFeeUsd: sellFeeSplit.swapFeeAmount,
+            aiProfitShareUsd: sellFeeSplit.aiProfitShareAmount,
             feeUsd: totalFeeUsd,
+            feeSplit: sellFeeSplit,
             pnlPct,
           });
           return;
@@ -412,9 +432,12 @@ export default function StepThreeVipTokenomics({
           : 0.1;
 
       const amtUi = Number(nativeAmt.toFixed(6));
-      const protocolFeeUsd = finalTradeUsd * 0.005;
-      const aiProfitShareUsd = finalTradeUsd * 0.003;
-      const totalFeeUsd = protocolFeeUsd + aiProfitShareUsd;
+      const buyFeeSplit = calculateFeeRoutingSplit({
+        chainId: candidate.chainId,
+        amount: finalTradeUsd,
+        includeAiProfitShare: true,
+      });
+      const totalFeeUsd = buyFeeSplit.swapFeeAmount + buyFeeSplit.aiProfitShareAmount;
 
       const noticeText = `🤖 AI Bot Triggered: BUYING $${finalTradeUsd.toFixed(
         2
@@ -436,9 +459,10 @@ export default function StepThreeVipTokenomics({
         amountUi: amtUi,
         netAmountUi: Number((amtUi * 0.992).toFixed(6)),
         inputSymbol: meta.nativeSymbol,
-        protocolFeeUsd,
-        aiProfitShareUsd,
+        protocolFeeUsd: buyFeeSplit.swapFeeAmount,
+        aiProfitShareUsd: buyFeeSplit.aiProfitShareAmount,
         feeUsd: totalFeeUsd,
+        feeSplit: buyFeeSplit,
       });
     } catch (err) {
       setStatusMessage(err instanceof Error ? err.message : 'AI Auto-Bot paused.');
@@ -925,17 +949,31 @@ export default function StepThreeVipTokenomics({
       </div>
 
       {/* Fee Breakdown Banner inside AI Auto-Bot */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-500/30 bg-[#06090F] px-4 py-2.5 font-mono text-xs">
-        <span className="text-slate-300">
-          AI Auto-Bot Fee:{' '}
-          <strong className="text-cyan-300">0.5% Protocol Fee + 0.3% AI Profit Share</strong>{' '}
-          <span className="text-slate-400">(0.8% applied per bot trade)</span>
-        </span>
-        <span className="text-emerald-300 font-bold tabular-nums">
-          Est. Fee on ${configuredTradeUsd.toFixed(2)}: ${(configuredTradeUsd * 0.005).toFixed(3)}{' '}
-          + ${(configuredTradeUsd * 0.003).toFixed(3)} = $
-          {(configuredTradeUsd * 0.008).toFixed(3)}
-        </span>
+      <div className="space-y-1.5 rounded-xl border border-cyan-500/30 bg-[#06090F] px-4 py-3 font-mono text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-slate-300">
+            AI Auto-Bot Fee:{' '}
+            <strong className="text-cyan-300">0.5% Protocol Fee + 0.3% AI Profit Share</strong>{' '}
+            <span className="text-slate-400">(0.8% applied per bot trade)</span>
+          </span>
+          <span className="text-emerald-300 font-bold tabular-nums">
+            Est. Fee on ${configuredTradeUsd.toFixed(2)}: $
+            {botFeeSplitPreview.swapFeeAmount.toFixed(3)} + $
+            {botFeeSplitPreview.aiProfitShareAmount.toFixed(3)} = $
+            {(
+              botFeeSplitPreview.swapFeeAmount + botFeeSplitPreview.aiProfitShareAmount
+            ).toFixed(3)}
+          </span>
+        </div>
+        <div className="border-t border-slate-800/80 pt-1.5 text-[10px] text-slate-400 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Team Wallet ({shortenAddress(botFeeSplitPreview.teamWalletAddress, 6, 4)}): 20% of Swap
+            Fee + 1% of Buyback + 100% of 0.3% AI Profit Share
+          </span>
+          <span className="text-emerald-300">
+            Burn ({shortenAddress(botFeeSplitPreview.burnAddress, 6, 4)}): 99% of 80% Buyback
+          </span>
+        </div>
       </div>
 
       {/* Start / Stop AI Auto-Bot CTA */}
@@ -1104,10 +1142,29 @@ export default function StepThreeVipTokenomics({
                   -${pendingBotTrade.protocolFeeUsd.toFixed(4)}
                 </span>
               </div>
+              <div className="flex items-center justify-between text-[10px] text-slate-400">
+                <span>↳ 20% Team Wallet / 80% $NXC Buyback (1% Team · 99% Burn)</span>
+                <span className="text-slate-200 tabular-nums">
+                  ${pendingBotTrade.feeSplit.swapFeeTeamDirect.toFixed(4)} / $
+                  {pendingBotTrade.feeSplit.swapFeeBuybackTreasury.toFixed(4)}
+                </span>
+              </div>
               <div className="flex items-center justify-between">
-                <span className="text-slate-400">0.3% AI Profit Share</span>
+                <span className="text-slate-400">0.3% AI Profit Share (100% Team Wallet)</span>
                 <span className="font-bold text-emerald-300 tabular-nums">
                   -${pendingBotTrade.aiProfitShareUsd.toFixed(4)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[10px] text-slate-400">
+                <span>Team Wallet ({shortenAddress(pendingBotTrade.feeSplit.teamWalletAddress, 6, 4)})</span>
+                <span className="text-cyan-300 tabular-nums font-bold">
+                  +${pendingBotTrade.feeSplit.totalTeamWalletAmount.toFixed(4)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[10px] text-slate-400">
+                <span>99% Permanent Burn ({shortenAddress(pendingBotTrade.feeSplit.burnAddress, 6, 4)})</span>
+                <span className="text-emerald-300 tabular-nums font-bold">
+                  ${pendingBotTrade.feeSplit.buybackBurnNinetyNinePct.toFixed(4)}
                 </span>
               </div>
               <div className="flex items-center justify-between border-t border-slate-800 pt-2">

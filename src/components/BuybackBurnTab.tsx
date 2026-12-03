@@ -1,6 +1,6 @@
 import { Flame, Lock, RefreshCw, Shield, ShieldCheck, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { CREATOR_EVM_WALLET, CREATOR_SOL_WALLET } from '../data/nexacoreData';
+import { TEAM_EVM_WALLET, TEAM_SOL_WALLET } from '../data/nexacoreData';
 import { ConnectedWallet } from '../types/nexacore';
 import { shortenAddress } from '../utils/securityEngine';
 import { fetchLiveSolBalance } from '../utils/web3Wallet';
@@ -128,7 +128,7 @@ export default function BuybackBurnTab({
         <div className="rounded-xl border border-emerald-500/30 bg-[#0B121F] p-4">
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <Lock className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
-            <span>Creator / Growth Allocation</span>
+            <span>Team / Growth Allocation</span>
           </div>
           <div className="mt-1.5 font-mono text-lg sm:text-xl font-bold text-emerald-300">
             20% (1,000,000,000)
@@ -171,7 +171,7 @@ export default function BuybackBurnTab({
                 color: 'bg-cyan-400',
               },
               {
-                label: 'Creator / Growth Allocation (20%)',
+                label: 'Team / Growth Allocation (20%)',
                 pct: 20,
                 amount: '1,000,000,000 (100 Crore / 1B $NXC)',
                 color: 'bg-emerald-400',
@@ -196,11 +196,11 @@ export default function BuybackBurnTab({
             </div>
             <div className="flex items-center justify-between gap-2 text-slate-300">
               <span className="text-slate-500">Solana:</span>
-              <span className="text-cyan-300 break-all">{shortenAddress(CREATOR_SOL_WALLET, 10, 8)}</span>
+              <span className="text-cyan-300 break-all">{shortenAddress(TEAM_SOL_WALLET, 10, 8)}</span>
             </div>
             <div className="flex items-center justify-between gap-2 text-slate-300">
               <span className="text-slate-500">EVM:</span>
-              <span className="text-emerald-300 break-all">{shortenAddress(CREATOR_EVM_WALLET, 10, 8)}</span>
+              <span className="text-emerald-300 break-all">{shortenAddress(TEAM_EVM_WALLET, 10, 8)}</span>
             </div>
           </div>
         </div>
