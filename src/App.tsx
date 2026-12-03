@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import AllChainSwapTab from './components/AllChainSwapTab';
+import LaunchBanner from './components/LaunchBanner';
 import ScamShieldTab from './components/ScamShieldTab';
 import StepThreeVipTokenomics from './components/StepThreeVipTokenomics';
 import TopNav from './components/TopNav';
@@ -215,6 +216,8 @@ export default function App() {
         wallet={wallet}
         onConnectWalletClick={() => void handleConnectWalletClick()}
       />
+
+      <LaunchBanner onBuyNxcClick={handleBuyNxcClick} />
 
       {/* Clean, Spacious 2-Screen Scrollable Multi-Chain Flow */}
       <main className="mx-auto w-full max-w-[1080px] flex-1 px-4 py-6 sm:px-6 space-y-6">
