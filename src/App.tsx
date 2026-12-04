@@ -1,3 +1,4 @@
+import { Analytics } from '@vercel/analytics/react';
 import { useEffect, useState } from 'react';
 import AllChainSwapTab from './components/AllChainSwapTab';
 import LaunchBanner from './components/LaunchBanner';
@@ -326,6 +327,7 @@ export default function App() {
         onDisconnect={() => setWallet(null)}
         onSwapNxc={() => setPrefillSwapToken({ ...SWAP_TARGETS[0] })}
       />
+      <Analytics />
     </div>
   );
 }
