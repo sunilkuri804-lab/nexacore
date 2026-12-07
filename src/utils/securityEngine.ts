@@ -8,16 +8,16 @@ import {
   WalletTradeRow,
 } from '../types/nexacore';
 
-export function formatCompactUsd(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return '$0.00';
+export function formatCompactUsd(value: number, emptyLabel = 'N/A'): string {
+  if (!Number.isFinite(value) || value <= 0) return emptyLabel;
   if (value >= 1_000_000_000) return `$${(value / 1_000_000_000).toFixed(2)}B`;
   if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(2)}M`;
   if (value >= 1_000) return `$${(value / 1_000).toFixed(2)}K`;
   return `$${value.toFixed(2)}`;
 }
 
-export function formatTokenPrice(price: number): string {
-  if (!Number.isFinite(price) || price <= 0) return '$0.00';
+export function formatTokenPrice(price: number, emptyLabel = 'N/A'): string {
+  if (!Number.isFinite(price) || price <= 0) return emptyLabel;
   if (price >= 1) return `$${price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
   if (price >= 0.001) return `$${price.toFixed(6)}`;
   return `$${price.toFixed(8)}`;
@@ -211,6 +211,28 @@ function buildReportFromPair(pair: DexScreenerPair, address: string, source: 'li
   };
 }
 
+function getPoolWorkingRank(pair: DexScreenerPair): number {
+  const price = Number(pair.priceUsd ?? 0);
+  const liq = pair.liquidity?.usd ?? 0;
+  const vol = pair.volume?.h24 ?? 0;
+  let rank = 0;
+  if (price > 0) rank += 4;
+  if (liq >= 10_000) rank += 4;
+  else if (liq > 0) rank += 2;
+  if (vol > 0) rank += 2;
+  return rank;
+}
+
+function sortPairsByWorkingLiquidity(pairs: DexScreenerPair[]): DexScreenerPair[] {
+  return [...pairs].sort((a, b) => {
+    const rankDiff = getPoolWorkingRank(b) - getPoolWorkingRank(a);
+    if (rankDiff !== 0) return rankDiff;
+    const liqDiff = (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0);
+    if (liqDiff !== 0) return liqDiff;
+    return (b.volume?.h24 ?? 0) - (a.volume?.h24 ?? 0);
+  });
+}
+
 export async function analyzeTokenAddress(rawAddress: string, selectedChain: ChainId): Promise<TokenSecurityReport> {
   const address = rawAddress.trim();
   if (!address || address.length < 16) {
@@ -236,7 +258,7 @@ export async function analyzeTokenAddress(rawAddress: string, selectedChain: Cha
       : pairs.filter((p) => p.chainId.toLowerCase() === selectedChain.toLowerCase());
 
   const candidatePairs = chainFiltered.length > 0 ? chainFiltered : pairs;
-  const bestPair = [...candidatePairs].sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0))[0];
+  const bestPair = sortPairsByWorkingLiquidity(candidatePairs)[0];
 
   return buildReportFromPair(bestPair, address, 'live');
 }
@@ -270,11 +292,9 @@ export async function searchDexScreenerTokens(rawQuery: string): Promise<TokenSe
     throw new Error(`No active DEX tokens found matching "${query}".`);
   }
 
-  // Keep highest-liquidity pool per unique (chainId + baseToken.address)
+  // Keep highest-liquidity working pool per unique (chainId + baseToken.address)
   const deduped = new Map<string, DexScreenerPair>();
-  const sortedPairs = [...pairs].sort(
-    (a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0)
-  );
+  const sortedPairs = sortPairsByWorkingLiquidity(pairs);
 
   for (const pair of sortedPairs) {
     const addr = pair.baseToken?.address;

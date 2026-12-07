@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  ArrowLeft,
   Bot,
   CheckCircle2,
   Crown,
@@ -38,6 +39,7 @@ interface StepThreeVipTokenomicsProps {
   onWalletConnected?: (address: string, providerType?: 'phantom' | 'metamask') => void;
   onSwapSuccess?: (nxcReceived: number, burnedUsd: number) => void;
   onFeeApproved?: () => void;
+  onBackToScanner?: () => void;
 }
 
 type BotChainFilter = 'ALL' | 'SOL' | 'ETH' | 'BSC' | 'BASE' | 'ARB' | 'POLY' | 'BTC';
@@ -125,6 +127,7 @@ export default function StepThreeVipTokenomics({
   onWalletConnected,
   onSwapSuccess,
   onFeeApproved,
+  onBackToScanner,
 }: StepThreeVipTokenomicsProps) {
   // User-configured Bot Rules
   const [chainFilter, setChainFilter] = useState<BotChainFilter>('ALL');
@@ -597,14 +600,31 @@ export default function StepThreeVipTokenomics({
   return (
     <section
       id="step-3-autobot"
-      aria-label="Multi-Chain AI Auto-Bot VIP Section"
-      className="rounded-2xl border border-slate-800/90 bg-[#0B121F] p-5 sm:p-6 space-y-5"
+      aria-label="Dedicated AI Auto-Bot VIP View"
+      className="rounded-2xl border border-slate-800/90 bg-[#0B121F] p-4 sm:p-6 space-y-5"
     >
+      {/* Dedicated View Top Bar: Back to Scanner */}
+      {onBackToScanner && (
+        <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
+          <button
+            type="button"
+            onClick={onBackToScanner}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-700 bg-[#06090F] px-4 py-2 font-mono text-xs font-bold text-slate-100 hover:border-cyan-400 hover:text-cyan-200 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          >
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Back to Scanner</span>
+          </button>
+          <span className="font-mono text-[11px] font-semibold text-emerald-300">
+            VIP AI Auto-Bot
+          </span>
+        </div>
+      )}
+
       {/* Header + VIP Status */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-400">
-            Step 3 · Multi-Chain AI Auto-Bot (50,000 $NXC VIP Gate)
+            VIP AI Auto-Bot Only (50,000 $NXC Required · Scans &amp; Charts Are Free)
           </span>
           <h2 className="font-display text-lg sm:text-xl font-bold text-white flex items-center gap-2">
             <Bot className="h-5 w-5 text-cyan-400 shrink-0" aria-hidden="true" />
@@ -612,7 +632,7 @@ export default function StepThreeVipTokenomics({
           </h2>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="rounded-xl border border-slate-800 bg-[#06090F] px-3 py-1.5 font-mono text-xs">
             <span className="text-slate-400 mr-1.5">Your Balance:</span>
             <strong className={hasVipAccess ? 'text-emerald-300' : 'text-amber-300'}>
@@ -628,7 +648,7 @@ export default function StepThreeVipTokenomics({
             <button
               type="button"
               onClick={onBuyNxcClick}
-              className="rounded-xl bg-cyan-500 px-3 py-1.5 font-mono text-xs font-extrabold text-slate-950 hover:bg-cyan-400 cursor-pointer"
+              className="rounded-xl bg-cyan-500 px-3 py-1.5 font-mono text-xs font-extrabold text-slate-950 hover:bg-cyan-400 cursor-pointer whitespace-nowrap"
             >
               Buy 50,000 $NXC
             </button>

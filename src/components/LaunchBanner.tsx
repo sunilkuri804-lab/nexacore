@@ -54,7 +54,8 @@ export default function LaunchBanner({ onBuyNxcClick }: LaunchBannerProps) {
               <Rocket className="h-4 w-4" aria-hidden="true" />
             </span>
             <span>
-              🚀 $NXC IS LIVE ON METEORA! Buy &amp; Hold 50,000 $NXC to Unlock VIP AI Auto-Bot
+              🚀 $NXC IS LIVE ON METEORA! Free Scans &amp; Charts work immediately · Buy &amp; Hold
+              50,000 $NXC to unlock VIP AI Auto-Bot
             </span>
           </div>
 
@@ -78,7 +79,9 @@ export default function LaunchBanner({ onBuyNxcClick }: LaunchBannerProps) {
             <Flame className="h-4 w-4" aria-hidden="true" />
           </span>
           <span className="leading-snug">
-            🔥 $NXC Official Meteora Launch: December 7 — Hold 50,000 $NXC to Unlock VIP Multi-Chain AI Auto-Bot
+            🔥 $NXC Official Meteora Launch: December 7, 2026 —{' '}
+            <strong className="text-emerald-300">Free Scans &amp; Charts work immediately</strong> ·
+            Hold 50,000 $NXC for VIP AI Auto-Bot
           </span>
         </div>
 

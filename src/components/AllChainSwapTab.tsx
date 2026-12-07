@@ -1,4 +1,4 @@
-import { CheckCircle2, ExternalLink, ShieldCheck, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ExternalLink, Loader2, ShieldCheck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SOLANA_TRADE_TOKENS, SwapTargetConfig } from '../data/nexacoreData';
 import { ConnectedWallet, TokenSecurityReport } from '../types/nexacore';
@@ -15,13 +15,26 @@ import {
   getMultiChainMeta,
 } from '../utils/web3Wallet';
 
+type ChartTimeframe = '5m' | '15m' | '1h' | '4h' | '1D';
+
+const CHART_TIMEFRAMES: Array<{ label: ChartTimeframe; interval: string }> = [
+  { label: '5m', interval: '5' },
+  { label: '15m', interval: '15' },
+  { label: '1h', interval: '60' },
+  { label: '4h', interval: '240' },
+  { label: '1D', interval: '1D' },
+];
+
 interface AllChainSwapTabProps {
   wallet: ConnectedWallet | null;
   selectedReport: TokenSecurityReport | null;
   prefillToken?: SwapTargetConfig | null;
+  requestedSide?: { side: 'buy' | 'sell'; nonce: number } | null;
   onSwapSuccess: (nxcReceived: number, burnedUsd: number) => void;
   onFeeApproved: () => void;
   onWalletConnected?: (address: string, providerType?: 'phantom' | 'metamask') => void;
+  onChartLoadingChange?: (loading: boolean) => void;
+  onBackToScanner?: () => void;
 }
 
 interface PendingManualApproval {
@@ -60,12 +73,17 @@ export default function AllChainSwapTab({
   wallet,
   selectedReport,
   prefillToken,
+  requestedSide,
   onSwapSuccess,
   onFeeApproved,
   onWalletConnected,
+  onChartLoadingChange,
+  onBackToScanner,
 }: AllChainSwapTabProps) {
-  const [side, setSide] = useState<'buy' | 'sell'>('buy');
+  const [side, setSide] = useState<'buy' | 'sell'>(requestedSide?.side ?? 'buy');
   const [amountInput, setAmountInput] = useState<string>('0.1');
+  const [timeframe, setTimeframe] = useState<ChartTimeframe>('15m');
+  const [isChartLoading, setIsChartLoading] = useState<boolean>(true);
   const [nativePrices, setNativePrices] = useState<Record<string, number>>({});
   const [nativeBalance, setNativeBalance] = useState<number | null>(null);
   const [tokenBalance, setTokenBalance] = useState<number>(0);
@@ -93,9 +111,44 @@ export default function AllChainSwapTab({
   useEffect(() => {
     setSwapError(null);
     setConfirmedTx(null);
-    setSide('buy');
-    setAmountInput(chainMeta.isSolana ? '0.1' : '0.05');
+    const nextSide = requestedSide?.side ?? 'buy';
+    setSide(nextSide);
+    setAmountInput(
+      nextSide === 'buy'
+        ? chainMeta.isSolana
+          ? '0.1'
+          : '0.05'
+        : tokenBalance > 0
+        ? String(tokenBalance)
+        : ''
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tokenAddress, chainMeta.key, chainMeta.isSolana]);
+
+  useEffect(() => {
+    if (!requestedSide) return;
+    setSide(requestedSide.side);
+    setSwapError(null);
+    setConfirmedTx(null);
+    if (requestedSide.side === 'buy') {
+      setAmountInput(chainMeta.isSolana ? '0.1' : '0.05');
+    } else {
+      setAmountInput(tokenBalance > 0 ? String(tokenBalance) : '');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedSide?.nonce]);
+
+  useEffect(() => {
+    setIsChartLoading(true);
+    const fallbackTimer = setTimeout(() => {
+      setIsChartLoading(false);
+    }, 2200);
+    return () => clearTimeout(fallbackTimer);
+  }, [chainMeta.dexSlug, pairOrAddress, timeframe]);
+
+  useEffect(() => {
+    onChartLoadingChange?.(isChartLoading);
+  }, [isChartLoading, onChartLoadingChange]);
 
   useEffect(() => {
     if (!prefillToken) return;
@@ -241,9 +294,11 @@ export default function AllChainSwapTab({
     }
   };
 
+  const activeTimeframeInterval =
+    CHART_TIMEFRAMES.find((tf) => tf.label === timeframe)?.interval ?? '15';
   const chartSrc = `https://dexscreener.com/${chainMeta.dexSlug}/${encodeURIComponent(
     pairOrAddress
-  )}?embed=1&theme=dark&trades=0&info=0`;
+  )}?embed=1&theme=dark&trades=0&info=0&interval=${activeTimeframeInterval}`;
   const fullChartUrl = `https://dexscreener.com/${chainMeta.dexSlug}/${encodeURIComponent(
     pairOrAddress
   )}`;
@@ -251,14 +306,31 @@ export default function AllChainSwapTab({
   return (
     <section
       id="step-2-trade"
-      aria-label="Multi-Chain Live Chart and Manual Buy or Sell"
-      className="rounded-2xl border border-slate-800/90 bg-[#0B121F] p-5 sm:p-6 space-y-5"
+      aria-label="Dedicated Trade and Live Chart View"
+      className="rounded-2xl border border-slate-800/90 bg-[#0B121F] p-4 sm:p-6 space-y-5"
     >
-      {/* Header + Open Full Chart */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Dedicated View Top Bar: Back to Scanner */}
+      {onBackToScanner && (
+        <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
+          <button
+            type="button"
+            onClick={onBackToScanner}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-700 bg-[#06090F] px-4 py-2 font-mono text-xs font-bold text-slate-100 hover:border-cyan-400 hover:text-cyan-200 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          >
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Back to Scanner</span>
+          </button>
+          <span className="font-mono text-[11px] font-semibold text-cyan-300">
+            Trade &amp; Chart
+          </span>
+        </div>
+      )}
+
+      {/* Header + Timeframe Controls + Open Full Chart */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-cyan-400">
-            Step 2 · Live Multi-Chain Chart &amp; Instant Trade
+            Live Multi-Chain Chart &amp; Instant Trade
           </span>
           <h2 className="font-display text-lg sm:text-xl font-bold text-white">
             {tokenName} (${tokenSymbol}) ·{' '}
@@ -266,30 +338,75 @@ export default function AllChainSwapTab({
           </h2>
         </div>
 
-        <a
-          href={fullChartUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2 font-mono text-xs font-bold text-cyan-300 hover:bg-cyan-500/20 whitespace-nowrap"
-        >
-          Open Full Chart
-          <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        </a>
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
+          {/* Interactive Chart Timeframe Selector */}
+          <div
+            className="inline-flex items-center gap-1 rounded-xl border border-slate-800 bg-[#06090F] p-1"
+            role="group"
+            aria-label="Chart timeframe selector"
+          >
+            {CHART_TIMEFRAMES.map((tf) => {
+              const isSelectedTf = timeframe === tf.label;
+              const isLoadingThisTf = isSelectedTf && isChartLoading;
+              return (
+                <button
+                  key={tf.label}
+                  type="button"
+                  onClick={() => {
+                    setIsChartLoading(true);
+                    setTimeframe(tf.label);
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-mono text-[11px] font-bold transition-all cursor-pointer active:scale-95 ${
+                    isSelectedTf
+                      ? 'bg-cyan-500/25 text-cyan-200 ring-1 ring-cyan-400/60'
+                      : 'text-slate-400 hover:bg-slate-800/80 hover:text-white'
+                  }`}
+                >
+                  {isLoadingThisTf && (
+                    <Loader2 className="h-3 w-3 animate-spin text-cyan-300 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{tf.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <a
+            href={fullChartUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 font-mono text-xs font-bold text-cyan-300 hover:bg-cyan-500/20 whitespace-nowrap"
+          >
+            Open Full Chart
+            <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          </a>
+        </div>
       </div>
 
-      {/* Dynamic Multi-Chain DexScreener Live Candlestick Chart */}
-      <div className="overflow-hidden rounded-xl border border-slate-800 bg-[#05080F]">
+      {/* Dynamic Multi-Chain DexScreener Live Candlestick Chart (Fixed Height, Zero Layout Shift) */}
+      <div className="relative h-[300px] sm:h-[380px] overflow-hidden rounded-xl border border-slate-800 bg-[#05080F]">
+        {isChartLoading && (
+          <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[#05080F]/80 backdrop-blur-[2px]">
+            <Loader2 className="h-6 w-6 animate-spin text-cyan-300" aria-hidden="true" />
+            <span className="font-mono text-xs font-bold text-cyan-200">
+              Loading {tokenSymbol} ({timeframe}) chart...
+            </span>
+          </div>
+        )}
         <iframe
-          key={`${chainMeta.dexSlug}-${pairOrAddress}`}
+          key={`${chainMeta.dexSlug}-${pairOrAddress}-${activeTimeframeInterval}`}
           src={chartSrc}
           title={`${tokenSymbol} on ${chainMeta.label} DexScreener Live Chart`}
-          className="h-[340px] sm:h-[380px] w-full border-0"
-          loading="lazy"
+          className="h-full w-full border-0"
+          onLoad={() => setIsChartLoading(false)}
         />
       </div>
 
       {/* Multi-Chain Manual Buy / Sell Panel */}
-      <div className="rounded-xl border border-slate-800 bg-[#06090F] p-4 sm:p-5 space-y-4">
+      <div
+        id="step-2-manual-trade"
+        className="scroll-mt-20 rounded-xl border border-slate-800 bg-[#06090F] p-4 sm:p-5 space-y-4"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="font-mono text-xs text-slate-300">
             Router:{' '}
@@ -379,7 +496,9 @@ export default function AllChainSwapTab({
               <span>
                 Est. Value:{' '}
                 <strong className="text-white tabular-nums">
-                  ${grossTradeUsd.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                  {side === 'sell' && tokenPriceUsd <= 0
+                    ? 'N/A'
+                    : `$${grossTradeUsd.toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
                 </strong>
               </span>
               <span>
