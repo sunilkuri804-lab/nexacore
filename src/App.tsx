@@ -1,3 +1,4 @@
+import { track } from '@vercel/analytics';
 import { Analytics } from '@vercel/analytics/react';
 import { useEffect, useState } from 'react';
 import AllChainSwapTab from './components/AllChainSwapTab';
@@ -54,7 +55,7 @@ export default function App() {
 
   const hasVipStatus = isVipNxcHolder(wallet);
 
-  const handleRunSearch = async (queryOverride?: string) => {
+  const handleRunSearch = async (queryOverride?: string, trackScanEvent = true) => {
     const query = (queryOverride ?? searchQuery).trim();
     if (!query) return;
 
@@ -64,12 +65,24 @@ export default function App() {
     try {
       const results = await searchDexScreenerTokens(query);
       setSearchResults(results);
+      if (trackScanEvent) {
+        track('token_scanned', {
+          token: query,
+          chain: results[0]?.chainId ?? selectedSecurityReport?.chainId ?? 'all',
+        });
+      }
       if (results.length > 0) {
         setSelectedSecurityReport(results[0]);
       } else {
         setSearchError(`No tokens found for "${query}".`);
       }
     } catch (err) {
+      if (trackScanEvent) {
+        track('token_scanned', {
+          token: query,
+          chain: selectedSecurityReport?.chainId ?? 'all',
+        });
+      }
       setSearchError(err instanceof Error ? err.message : 'Unable to search DexScreener.');
     } finally {
       setIsSearchingToken(false);
@@ -90,6 +103,7 @@ export default function App() {
     try {
       const report = await analyzeTokenAddress(address, chain);
       setSelectedSecurityReport(report);
+      track('token_scanned', { token: label, chain: report.chainId });
       setSearchResults((prev) => {
         const filtered = prev.filter(
           (item) =>
@@ -121,13 +135,13 @@ export default function App() {
           setSelectedSecurityReport(report);
         })
         .catch(() => {
-          void handleRunSearch(buyToken);
+          void handleRunSearch(buyToken, false);
         })
         .finally(() => {
           setIsSearchingToken(false);
         });
     } else {
-      void handleRunSearch('BONK');
+      void handleRunSearch('BONK', false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -143,6 +157,7 @@ export default function App() {
       try {
         const connected = await connectRealSolanaWallet();
         setWallet(connected);
+        track('wallet_connected');
         return;
       } catch {
         // Open WalletModal if extension prompt dismissed or EVM needed
@@ -150,6 +165,11 @@ export default function App() {
     }
 
     setIsWalletModalOpen(true);
+  };
+
+  const handleRealWalletConnected = (connected: ConnectedWallet) => {
+    setWallet(connected);
+    track('wallet_connected');
   };
 
   const handleConnectDemo = (provider: WalletProviderType, vipMode: boolean) => {
@@ -167,6 +187,7 @@ export default function App() {
       isVipHolder: vipMode,
       isDemo: true,
     });
+    track('wallet_connected');
   };
 
   const handleToggleVip = () => {
@@ -195,6 +216,7 @@ export default function App() {
       isDemo: false,
       connectionMode: 'extension',
     });
+    track('wallet_connected');
   };
 
   const handleSwapSuccessUpdate = (nxcReceived: number) => {
@@ -265,6 +287,10 @@ export default function App() {
                 setSelectedSecurityReport(rep);
                 setRequestedTradeSide(null);
                 setSearchError(null);
+                track('token_scanned', {
+                  token: rep.symbol || rep.address,
+                  chain: rep.chainId,
+                });
               }}
               isLoading={isSearchingToken}
               loadingPresetKey={loadingPresetKey}
@@ -368,7 +394,7 @@ export default function App() {
         isOpen={isWalletModalOpen}
         onClose={() => setIsWalletModalOpen(false)}
         wallet={wallet}
-        onConnectRealWallet={setWallet}
+        onConnectRealWallet={handleRealWalletConnected}
         onConnectDemo={handleConnectDemo}
         onToggleVip={handleToggleVip}
         onDisconnect={() => setWallet(null)}

@@ -1,3 +1,4 @@
+import { track } from '@vercel/analytics';
 import { ArrowLeft, CheckCircle2, ExternalLink, Loader2, ShieldCheck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SOLANA_TRADE_TOKENS, SwapTargetConfig } from '../data/nexacoreData';
@@ -235,6 +236,10 @@ export default function AllChainSwapTab({
 
   const handleOpenApprovalModal = () => {
     if (numericAmount <= 0 || isExecuting) return;
+    track('swap_clicked', {
+      token: tokenSymbol || tokenAddress,
+      amount: numericAmount,
+    });
     setSwapError(null);
     setConfirmedTx(null);
     setPendingApproval({

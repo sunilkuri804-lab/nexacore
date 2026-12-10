@@ -1,3 +1,4 @@
+import { track } from '@vercel/analytics';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -506,6 +507,18 @@ export default function StepThreeVipTokenomics({
       setStatusMessage('Enter a valid trade amount greater than 0 before starting.');
       return;
     }
+
+    const botTargetToken =
+      targetMode === 'selected'
+        ? selectedReport?.symbol || selectedReport?.address || 'BONK'
+        : targetMode === 'watchlist'
+        ? watchlist.map((w) => w.symbol).join(',') || 'watchlist'
+        : `ai_scan:${chainFilter}`;
+
+    track('swap_clicked', {
+      token: botTargetToken,
+      amount: `${numericAmount} ${amountUnit}`,
+    });
 
     // Strict 50,000 $NXC VIP Gate Check
     if (!hasVipAccess) {
