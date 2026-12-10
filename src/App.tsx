@@ -1,4 +1,3 @@
-import { track } from '@vercel/analytics';
 import { Analytics } from '@vercel/analytics/react';
 import { useEffect, useState } from 'react';
 import AllChainSwapTab from './components/AllChainSwapTab';
@@ -20,6 +19,7 @@ import {
   TokenSecurityReport,
   WalletProviderType,
 } from './types/nexacore';
+import { logUserActivity } from './utils/activityLogger';
 import { analyzeTokenAddress, searchDexScreenerTokens } from './utils/securityEngine';
 import { connectRealSolanaWallet, getPhantomProvider } from './utils/web3Wallet';
 
@@ -66,9 +66,10 @@ export default function App() {
       const results = await searchDexScreenerTokens(query);
       setSearchResults(results);
       if (trackScanEvent) {
-        track('token_scanned', {
+        logUserActivity('Token Scanned', {
           token: query,
           chain: results[0]?.chainId ?? selectedSecurityReport?.chainId ?? 'all',
+          safetyScore: results[0]?.safetyScore ?? 'N/A',
         });
       }
       if (results.length > 0) {
@@ -78,9 +79,10 @@ export default function App() {
       }
     } catch (err) {
       if (trackScanEvent) {
-        track('token_scanned', {
+        logUserActivity('Token Scanned', {
           token: query,
           chain: selectedSecurityReport?.chainId ?? 'all',
+          status: 'no_results',
         });
       }
       setSearchError(err instanceof Error ? err.message : 'Unable to search DexScreener.');
@@ -103,7 +105,11 @@ export default function App() {
     try {
       const report = await analyzeTokenAddress(address, chain);
       setSelectedSecurityReport(report);
-      track('token_scanned', { token: label, chain: report.chainId });
+      logUserActivity('Token Scanned', {
+        token: label,
+        chain: report.chainId,
+        safetyScore: report.safetyScore,
+      });
       setSearchResults((prev) => {
         const filtered = prev.filter(
           (item) =>
@@ -157,7 +163,6 @@ export default function App() {
       try {
         const connected = await connectRealSolanaWallet();
         setWallet(connected);
-        track('wallet_connected');
         return;
       } catch {
         // Open WalletModal if extension prompt dismissed or EVM needed
@@ -169,7 +174,6 @@ export default function App() {
 
   const handleRealWalletConnected = (connected: ConnectedWallet) => {
     setWallet(connected);
-    track('wallet_connected');
   };
 
   const handleConnectDemo = (provider: WalletProviderType, vipMode: boolean) => {
@@ -187,7 +191,6 @@ export default function App() {
       isVipHolder: vipMode,
       isDemo: true,
     });
-    track('wallet_connected');
   };
 
   const handleToggleVip = () => {
@@ -216,7 +219,6 @@ export default function App() {
       isDemo: false,
       connectionMode: 'extension',
     });
-    track('wallet_connected');
   };
 
   const handleSwapSuccessUpdate = (nxcReceived: number) => {
@@ -287,9 +289,10 @@ export default function App() {
                 setSelectedSecurityReport(rep);
                 setRequestedTradeSide(null);
                 setSearchError(null);
-                track('token_scanned', {
+                logUserActivity('Token Scanned', {
                   token: rep.symbol || rep.address,
                   chain: rep.chainId,
+                  safetyScore: rep.safetyScore,
                 });
               }}
               isLoading={isSearchingToken}

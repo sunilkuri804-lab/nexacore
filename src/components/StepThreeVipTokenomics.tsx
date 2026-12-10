@@ -1,4 +1,3 @@
-import { track } from '@vercel/analytics';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -14,6 +13,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { SOLANA_TRADE_TOKENS } from '../data/nexacoreData';
 import { ConnectedWallet, TokenSecurityReport } from '../types/nexacore';
+import { logUserActivity } from '../utils/activityLogger';
 import {
   analyzeTokenAddress,
   formatTokenPrice,
@@ -515,9 +515,14 @@ export default function StepThreeVipTokenomics({
         ? watchlist.map((w) => w.symbol).join(',') || 'watchlist'
         : `ai_scan:${chainFilter}`;
 
-    track('swap_clicked', {
+    logUserActivity('Auto-Trade Clicked', {
       token: botTargetToken,
+      chainFilter,
+      targetMode,
       amount: `${numericAmount} ${amountUnit}`,
+      minSafetyScore,
+      takeProfitPct,
+      stopLossPct,
     });
 
     // Strict 50,000 $NXC VIP Gate Check

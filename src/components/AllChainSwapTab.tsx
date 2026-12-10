@@ -1,8 +1,8 @@
-import { track } from '@vercel/analytics';
 import { ArrowLeft, CheckCircle2, ExternalLink, Loader2, ShieldCheck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SOLANA_TRADE_TOKENS, SwapTargetConfig } from '../data/nexacoreData';
 import { ConnectedWallet, TokenSecurityReport } from '../types/nexacore';
+import { logUserActivity } from '../utils/activityLogger';
 import { formatTokenPrice, shortenAddress } from '../utils/securityEngine';
 import {
   calculateFeeRoutingSplit,
@@ -236,9 +236,13 @@ export default function AllChainSwapTab({
 
   const handleOpenApprovalModal = () => {
     if (numericAmount <= 0 || isExecuting) return;
-    track('swap_clicked', {
+    logUserActivity('Swap Clicked', {
+      side: side.toUpperCase(),
       token: tokenSymbol || tokenAddress,
+      chain: displayChainBadge,
       amount: numericAmount,
+      inputSymbol: side === 'buy' ? chainMeta.nativeSymbol : tokenSymbol,
+      estimatedUsd: Number(grossTradeUsd.toFixed(2)),
     });
     setSwapError(null);
     setConfirmedTx(null);
