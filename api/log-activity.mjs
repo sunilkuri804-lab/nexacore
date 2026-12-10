@@ -3,27 +3,48 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
-  if (req.method !== 'POST') {
+  if (req.method !== 'POST' && req.method !== 'GET') {
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
 
   try {
-    let payload = req.body;
-    if (typeof payload === 'string') {
-      try {
-        payload = JSON.parse(payload);
-      } catch {
-        payload = {};
+    let rawAction = '';
+    let rawDetails = undefined;
+
+    if (req.method === 'GET') {
+      const qAction = Array.isArray(req.query?.action) ? req.query.action[0] : req.query?.action;
+      const qDetails = Array.isArray(req.query?.details) ? req.query.details[0] : req.query?.details;
+      rawAction = typeof qAction === 'string' ? qAction : '';
+      if (typeof qDetails === 'string') {
+        const trimmedDetails = qDetails.trim();
+        if (trimmedDetails.startsWith('{') || trimmedDetails.startsWith('[')) {
+          try {
+            rawDetails = JSON.parse(trimmedDetails);
+          } catch {
+            rawDetails = trimmedDetails;
+          }
+        } else {
+          rawDetails = trimmedDetails;
+        }
       }
+    } else {
+      let payload = req.body;
+      if (typeof payload === 'string') {
+        try {
+          payload = JSON.parse(payload);
+        } catch {
+          payload = {};
+        }
+      }
+      rawAction = typeof payload?.action === 'string' ? payload.action : '';
+      rawDetails = payload?.details;
     }
 
-    const action =
-      typeof payload?.action === 'string' ? payload.action.trim().slice(0, 120) : '';
+    const action = rawAction.trim().slice(0, 120);
     if (!action) {
       return res.status(400).json({ ok: false, error: 'Missing action' });
     }
 
-    const rawDetails = payload?.details;
     let formattedDetails = '';
     if (typeof rawDetails === 'string') {
       formattedDetails = rawDetails.trim().slice(0, 1500);
@@ -35,11 +56,14 @@ export default async function handler(req, res) {
         .slice(0, 1500);
     }
 
-    const botToken = process.env.TELEGRAM_BOT_TOKEN;
-    const adminChatId = process.env.ADMIN_CHAT_ID;
+    const botToken = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+    const adminChatId = String(process.env.ADMIN_CHAT_ID || '').trim();
 
     if (!botToken || !adminChatId) {
-      return res.status(200).json({ ok: true, skipped: true });
+      return res.status(500).json({
+        ok: false,
+        error: 'Missing TELEGRAM_BOT_TOKEN or ADMIN_CHAT_ID environment variable',
+      });
     }
 
     const timestamp = new Date().toISOString();
@@ -61,12 +85,17 @@ export default async function handler(req, res) {
       }),
     });
 
-    if (!tgRes.ok) {
-      const errText = await tgRes.text().catch(() => '');
-      return res.status(502).json({ ok: false, error: errText || 'Telegram API error' });
+    const data = await tgRes.json().catch(() => null);
+
+    if (!tgRes.ok || !data?.ok) {
+      return res.status(tgRes.status || 502).json({
+        ok: false,
+        telegram: data,
+        error: data?.description || 'Telegram API error',
+      });
     }
 
-    return res.status(200).json({ ok: true });
+    return res.status(200).json({ ok: true, telegram: data });
   } catch (err) {
     return res.status(500).json({
       ok: false,

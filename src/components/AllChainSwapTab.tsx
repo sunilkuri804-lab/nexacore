@@ -449,6 +449,10 @@ export default function AllChainSwapTab({
               setAmountInput(chainMeta.isSolana ? '0.1' : '0.05');
               setSwapError(null);
               setConfirmedTx(null);
+              logUserActivity('Buy Clicked', {
+                token: tokenSymbol || tokenAddress,
+                chain: displayChainBadge,
+              });
             }}
             className={`rounded-xl py-3 text-sm font-extrabold transition-all cursor-pointer border ${
               side === 'buy'
@@ -467,6 +471,10 @@ export default function AllChainSwapTab({
               setAmountInput(tokenBalance > 0 ? String(tokenBalance) : '');
               setSwapError(null);
               setConfirmedTx(null);
+              logUserActivity('Sell Clicked', {
+                token: tokenSymbol || tokenAddress,
+                chain: displayChainBadge,
+              });
             }}
             className={`rounded-xl py-3 text-sm font-extrabold transition-all cursor-pointer border ${
               side === 'sell'

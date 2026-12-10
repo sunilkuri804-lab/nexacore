@@ -97,6 +97,11 @@ export default function App() {
     label: string,
     presetKey?: string
   ) => {
+    logUserActivity('Quick Chain Clicked', {
+      token: label,
+      chain,
+      address,
+    });
     setSearchQuery(label);
     setSearchError(null);
     setRequestedTradeSide(null);
@@ -105,11 +110,6 @@ export default function App() {
     try {
       const report = await analyzeTokenAddress(address, chain);
       setSelectedSecurityReport(report);
-      logUserActivity('Token Scanned', {
-        token: label,
-        chain: report.chainId,
-        safetyScore: report.safetyScore,
-      });
       setSearchResults((prev) => {
         const filtered = prev.filter(
           (item) =>
@@ -121,7 +121,7 @@ export default function App() {
         return [report, ...filtered].slice(0, 12);
       });
     } catch {
-      await handleRunSearch(label);
+      await handleRunSearch(label, false);
     } finally {
       setIsSearchingToken(false);
       setLoadingPresetKey(null);
@@ -247,6 +247,10 @@ export default function App() {
   };
 
   const handleBuyNxcClick = () => {
+    logUserActivity('Buy $NXC Clicked', {
+      token: 'NXC',
+      chain: 'solana',
+    });
     if (NXC_TOKEN_ADDRESS !== 'COMING_SOON_DEC_7') {
       void analyzeTokenAddress(NXC_TOKEN_ADDRESS, 'solana')
         .then((rep) => {
@@ -298,10 +302,38 @@ export default function App() {
               isLoading={isSearchingToken}
               loadingPresetKey={loadingPresetKey}
               isChartLoading={isChartLoading}
-              onBuyAction={() => switchToView('trade', 'buy')}
-              onSellAction={() => switchToView('trade', 'sell')}
-              onJumpToTrade={() => switchToView('trade')}
-              onJumpToAiBot={() => switchToView('bot')}
+              onBuyAction={() => {
+                logUserActivity('Buy Clicked', {
+                  token: selectedSecurityReport?.symbol || searchQuery,
+                  chain: selectedSecurityReport?.chainId || 'all',
+                  safetyScore: selectedSecurityReport?.safetyScore ?? 'N/A',
+                });
+                switchToView('trade', 'buy');
+              }}
+              onSellAction={() => {
+                logUserActivity('Sell Clicked', {
+                  token: selectedSecurityReport?.symbol || searchQuery,
+                  chain: selectedSecurityReport?.chainId || 'all',
+                  safetyScore: selectedSecurityReport?.safetyScore ?? 'N/A',
+                });
+                switchToView('trade', 'sell');
+              }}
+              onJumpToTrade={() => {
+                logUserActivity('Jump to Trade Clicked', {
+                  token: selectedSecurityReport?.symbol || searchQuery,
+                  chain: selectedSecurityReport?.chainId || 'all',
+                  safetyScore: selectedSecurityReport?.safetyScore ?? 'N/A',
+                });
+                switchToView('trade');
+              }}
+              onJumpToAiBot={() => {
+                logUserActivity('AI Bot Clicked', {
+                  token: selectedSecurityReport?.symbol || searchQuery,
+                  chain: selectedSecurityReport?.chainId || 'all',
+                  safetyScore: selectedSecurityReport?.safetyScore ?? 'N/A',
+                });
+                switchToView('bot');
+              }}
               errorMsg={searchError}
             />
           </div>
