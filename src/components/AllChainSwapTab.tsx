@@ -18,9 +18,11 @@ import {
   fetchEvmErc20DecimalsAndBalance,
   fetchEvmNativeBalance,
   fetchLiveSolBalance,
+  fetchLiveSwapQuote,
   fetchLiveSwapTokenPrices,
   fetchSolanaSplTokenBalance,
   getMultiChainMeta,
+  LiveSwapQuotePreview,
 } from '../utils/web3Wallet';
 
 type ChartTimeframe = '5m' | '15m' | '1h' | '4h' | '1D';
@@ -60,6 +62,7 @@ interface PendingManualApproval {
   estimatedUsd: number;
   feeUsd: number;
   feeSplitUsd: FeeRoutingSplit;
+  estimatedReceiveLabel?: string;
 }
 
 function defaultNativePrice(nativeSymbol: string): number {
@@ -99,6 +102,8 @@ export default function AllChainSwapTab({
   const [pendingApproval, setPendingApproval] = useState<PendingManualApproval | null>(null);
   const [isExecuting, setIsExecuting] = useState(false);
   const [swapError, setSwapError] = useState<string | null>(null);
+  const [quotePreview, setQuotePreview] = useState<LiveSwapQuotePreview | null>(null);
+  const [isQuoteLoading, setIsQuoteLoading] = useState(false);
   const [confirmedTx, setConfirmedTx] = useState<{
     txHash: string;
     explorerUrl: string;
@@ -236,6 +241,66 @@ export default function AllChainSwapTab({
   });
   const estimatedBurnUsd = manualFeeSplitUsd.buybackBurnNinetyNinePct;
 
+  useEffect(() => {
+    if (numericAmount <= 0) {
+      setQuotePreview(null);
+      setIsQuoteLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setIsQuoteLoading(true);
+
+    const timer = setTimeout(() => {
+      void fetchLiveSwapQuote({
+        chainId: activeChainId,
+        tokenAddress,
+        tokenSymbol,
+        side,
+        amountUi: numericAmount,
+        nativeSymbol: chainMeta.nativeSymbol,
+        nativeUsdPrice,
+        tokenPriceUsd,
+        signal: controller.signal,
+      })
+        .then((res) => {
+          if (!controller.signal.aborted) {
+            setQuotePreview(res);
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setIsQuoteLoading(false);
+          }
+        });
+    }, 280);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    numericAmount,
+    activeChainId,
+    tokenAddress,
+    tokenSymbol,
+    side,
+    chainMeta.nativeSymbol,
+    nativeUsdPrice,
+    tokenPriceUsd,
+  ]);
+
+  const formatQuoteTokenAmount = (val: number): string => {
+    if (!Number.isFinite(val) || val <= 0) return '0';
+    if (val >= 1000) {
+      return val.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    }
+    if (val >= 1) {
+      return val.toLocaleString('en-US', { maximumFractionDigits: 4 });
+    }
+    return val.toFixed(6);
+  };
+
   const buyPresets = chainMeta.isSolana ? [0.1, 0.5, 1.0] : [0.02, 0.05, 0.25];
 
   const handleSellPercentage = (pct: number) => {
@@ -278,6 +343,9 @@ export default function AllChainSwapTab({
       estimatedUsd: grossTradeUsd,
       feeUsd: protocolFeeUsd,
       feeSplitUsd: manualFeeSplitUsd,
+      estimatedReceiveLabel: quotePreview
+        ? `${formatQuoteTokenAmount(quotePreview.estimatedNetOutputUi)} ${quotePreview.outputSymbol}`
+        : undefined,
     });
   };
 
@@ -380,16 +448,15 @@ export default function AllChainSwapTab({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() =>
-                  logUserActivity('Buy $NXC Clicked', {
+                  logUserActivity('DexScreener Link Clicked', {
                     source: 'trade_header',
-                    target: 'dexscreener',
                     token: 'NXC',
                     address: NXC_TOKEN_ADDRESS,
                   })
                 }
-                className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-emerald-400 to-cyan-400 px-2.5 py-1 font-mono text-[11px] font-extrabold text-slate-950 hover:brightness-110 whitespace-nowrap"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-[#06090F] px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-300 hover:border-cyan-400/50 hover:text-cyan-200 whitespace-nowrap"
               >
-                <span>Buy $NXC</span>
+                <span>DexScreener</span>
                 <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
               </a>
               <a
@@ -399,14 +466,13 @@ export default function AllChainSwapTab({
                 onClick={() =>
                   logUserActivity('Swap on Jupiter Clicked', {
                     source: 'trade_header',
-                    target: 'jupiter',
                     token: 'NXC',
                     address: NXC_TOKEN_ADDRESS,
                   })
                 }
-                className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/50 bg-[#06090F] px-2.5 py-1 font-mono text-[11px] font-bold text-cyan-200 hover:bg-cyan-500/15 whitespace-nowrap"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-[#06090F] px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-300 hover:border-emerald-400/50 hover:text-emerald-200 whitespace-nowrap"
               >
-                <span>Swap on Jupiter</span>
+                <span>Jupiter</span>
                 <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
               </a>
             </div>
@@ -583,38 +649,110 @@ export default function AllChainSwapTab({
             />
           </div>
 
-          <div className="space-y-1.5 rounded-lg border border-slate-800/90 bg-[#06090F] px-3 py-2 font-mono text-[11px] text-slate-300">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Live Real-Time Quote & Fee Breakdown Box */}
+          <div className="space-y-2.5 rounded-xl border border-cyan-500/35 bg-[#06090F] p-3.5 font-mono text-xs text-slate-300">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+                Live Quote &amp; Fee Breakdown
+              </span>
+              {isQuoteLoading ? (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-cyan-300">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" aria-hidden="true" />
+                  <span>Fetching live quote...</span>
+                </span>
+              ) : quotePreview ? (
+                <span className="text-[10px] font-semibold text-emerald-300">
+                  {quotePreview.routeLabel}
+                </span>
+              ) : (
+                <span className="text-[10px] text-slate-500">Enter amount for live quote</span>
+              )}
+            </div>
+
+            {numericAmount > 0 && (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-slate-400">Live Rate</span>
+                  <strong className="text-white tabular-nums">
+                    {isQuoteLoading && !quotePreview
+                      ? 'Calculating...'
+                      : quotePreview && quotePreview.liveRatePerOneInput > 0
+                      ? `1 ${quotePreview.inputSymbol} ≈ ${formatQuoteTokenAmount(
+                          quotePreview.liveRatePerOneInput
+                        )} ${quotePreview.outputSymbol}`
+                      : 'N/A (No active route yet)'}
+                  </strong>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-slate-400">Protocol Swap Fee (0.5%)</span>
+                  <strong className="text-cyan-300 tabular-nums">
+                    -{feeAmountUi.toFixed(6)} {side === 'buy' ? chainMeta.nativeSymbol : tokenSymbol} ($
+                    {protocolFeeUsd.toFixed(3)})
+                  </strong>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2">
+                  <span className="font-bold text-emerald-200">
+                    Estimated Receive (Net After Fees)
+                  </span>
+                  <strong className="text-sm sm:text-base font-extrabold text-emerald-300 tabular-nums">
+                    {isQuoteLoading && !quotePreview
+                      ? '...'
+                      : quotePreview
+                      ? `${formatQuoteTokenAmount(quotePreview.estimatedNetOutputUi)} ${
+                          quotePreview.outputSymbol
+                        }`
+                      : 'N/A'}
+                  </strong>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="text-slate-400">
+                    Minimum Received (1% Slippage):{' '}
+                    <strong className="text-slate-200 tabular-nums">
+                      {quotePreview
+                        ? `${formatQuoteTokenAmount(quotePreview.minReceivedUi)} ${
+                            quotePreview.outputSymbol
+                          }`
+                        : '—'}
+                    </strong>
+                  </span>
+                  <span className="text-slate-400">
+                    Price Impact:{' '}
+                    <strong
+                      className={`tabular-nums ${
+                        quotePreview && quotePreview.priceImpactPct >= 3
+                          ? 'text-rose-300'
+                          : quotePreview && quotePreview.priceImpactPct >= 1
+                          ? 'text-amber-300'
+                          : 'text-emerald-300'
+                      }`}
+                    >
+                      {quotePreview
+                        ? quotePreview.priceImpactPct > 0 && quotePreview.priceImpactPct < 0.01
+                          ? '< 0.01%'
+                          : `${quotePreview.priceImpactPct.toFixed(2)}%`
+                        : '—'}
+                    </strong>
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <div className="border-t border-slate-800/80 pt-2 text-[10px] text-slate-400 flex flex-wrap items-center justify-between gap-1">
               <span>
                 Est. Value:{' '}
-                <strong className="text-white tabular-nums">
+                <strong className="text-slate-200 tabular-nums">
                   {side === 'sell' && tokenPriceUsd <= 0
                     ? 'N/A'
                     : `$${grossTradeUsd.toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
                 </strong>
               </span>
               <span>
-                0.5% Protocol Fee:{' '}
-                <strong className="text-cyan-300 tabular-nums">
-                  -{feeAmountUi.toFixed(6)} {side === 'buy' ? chainMeta.nativeSymbol : tokenSymbol} ($
-                  {protocolFeeUsd.toFixed(3)})
-                </strong>
-              </span>
-              <span>
-                Net Swap:{' '}
-                <strong className="text-emerald-300 tabular-nums">
-                  {netSwapAmountUi.toFixed(6)} {side === 'buy' ? chainMeta.nativeSymbol : tokenSymbol}
-                </strong>
-              </span>
-            </div>
-            <div className="border-t border-slate-800/80 pt-1.5 text-[10px] text-slate-400 flex flex-wrap items-center justify-between gap-1">
-              <span>
-                Split: <strong className="text-cyan-300">20% → Team Wallet</strong> (
-                {shortenAddress(manualFeeSplitUsd.teamWalletAddress, 6, 4)})
-              </span>
-              <span>
-                <strong className="text-emerald-300">80% → $NXC Buyback</strong> (1% Team Wallet · 99% Burn{' '}
-                {shortenAddress(manualFeeSplitUsd.burnAddress, 6, 4)})
+                Split: <strong className="text-cyan-300">20% Team</strong> ·{' '}
+                <strong className="text-emerald-300">80% $NXC Buyback</strong> (99% Burn{' '}
+                {shortenAddress(manualFeeSplitUsd.burnAddress, 4, 4)})
               </span>
             </div>
           </div>
@@ -790,6 +928,14 @@ export default function AllChainSwapTab({
                   {pendingApproval.netAmountUi.toFixed(6)} {pendingApproval.inputSymbol}
                 </span>
               </div>
+              {pendingApproval.estimatedReceiveLabel && (
+                <div className="flex items-center justify-between rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5">
+                  <span className="text-emerald-200 font-bold">Est. Receive (Net)</span>
+                  <span className="font-extrabold text-emerald-300 tabular-nums">
+                    {pendingApproval.estimatedReceiveLabel}
+                  </span>
+                </div>
+              )}
             </div>
 
             <p className="text-xs text-slate-300 leading-relaxed">

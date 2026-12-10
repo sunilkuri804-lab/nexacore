@@ -8,7 +8,7 @@ import {
 import { logUserActivity } from '../utils/activityLogger';
 
 interface LaunchBannerProps {
-  onBuyNxcClick?: () => void;
+  onBuyNxcClick: () => void;
 }
 
 export default function LaunchBanner({ onBuyNxcClick }: LaunchBannerProps) {
@@ -30,22 +30,29 @@ export default function LaunchBanner({ onBuyNxcClick }: LaunchBannerProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onBuyNxcClick}
+            className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 px-4 py-1.5 text-xs sm:text-sm font-extrabold text-slate-950 shadow-[0_0_20px_rgba(16,185,129,0.35)] hover:brightness-110 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+          >
+            Buy $NXC
+          </button>
+
           <a
             href={NXC_DEXSCREENER_URL}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() =>
-              logUserActivity('Buy $NXC Clicked', {
+              logUserActivity('DexScreener Link Clicked', {
                 source: 'header_banner',
-                target: 'dexscreener',
                 token: 'NXC',
                 address: NXC_TOKEN_ADDRESS,
               })
             }
-            className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 px-3.5 py-1.5 text-xs sm:text-sm font-extrabold text-slate-950 shadow-[0_0_20px_rgba(16,185,129,0.35)] hover:brightness-110 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+            className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-lg border border-slate-700/80 bg-[#06090F]/80 px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-300 hover:border-cyan-400/50 hover:text-cyan-200 transition-colors whitespace-nowrap"
           >
-            <span>Buy $NXC</span>
-            <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>DexScreener</span>
+            <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
           </a>
 
           <a
@@ -55,15 +62,14 @@ export default function LaunchBanner({ onBuyNxcClick }: LaunchBannerProps) {
             onClick={() =>
               logUserActivity('Swap on Jupiter Clicked', {
                 source: 'header_banner',
-                target: 'jupiter',
                 token: 'NXC',
                 address: NXC_TOKEN_ADDRESS,
               })
             }
-            className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-cyan-400/50 bg-[#06090F] px-3 py-1.5 font-mono text-xs font-bold text-cyan-200 hover:border-cyan-300 hover:bg-cyan-500/15 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-lg border border-slate-700/80 bg-[#06090F]/80 px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-300 hover:border-emerald-400/50 hover:text-emerald-200 transition-colors whitespace-nowrap"
           >
-            <span>Swap on Jupiter</span>
-            <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Jupiter</span>
+            <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
           </a>
         </div>
       </div>

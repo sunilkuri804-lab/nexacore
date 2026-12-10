@@ -443,22 +443,28 @@ export default function App() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleBuyNxcClick}
+                      className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 px-4 py-1.5 text-xs sm:text-sm font-extrabold text-slate-950 hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+                    >
+                      Buy $NXC
+                    </button>
                     <a
                       href={NXC_DEXSCREENER_URL}
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() =>
-                        logUserActivity('Buy $NXC Clicked', {
+                        logUserActivity('DexScreener Link Clicked', {
                           source: 'tokenomics_footer',
-                          target: 'dexscreener',
                           token: 'NXC',
                           address: NXC_TOKEN_ADDRESS,
                         })
                       }
-                      className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 px-4 py-1.5 text-xs sm:text-sm font-extrabold text-slate-950 hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+                      className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-lg border border-slate-700/80 bg-[#06090F] px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-300 hover:border-cyan-400/50 hover:text-cyan-200 transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      <span>Buy $NXC</span>
-                      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>DexScreener</span>
+                      <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                     </a>
                     <a
                       href={NXC_JUPITER_SWAP_URL}
@@ -467,15 +473,14 @@ export default function App() {
                       onClick={() =>
                         logUserActivity('Swap on Jupiter Clicked', {
                           source: 'tokenomics_footer',
-                          target: 'jupiter',
                           token: 'NXC',
                           address: NXC_TOKEN_ADDRESS,
                         })
                       }
-                      className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-cyan-400/50 bg-[#06090F] px-3.5 py-1.5 font-mono text-xs font-bold text-cyan-200 hover:border-cyan-300 hover:bg-cyan-500/15 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+                      className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-lg border border-slate-700/80 bg-[#06090F] px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-300 hover:border-emerald-400/50 hover:text-emerald-200 transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      <span>Swap on Jupiter</span>
-                      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Jupiter</span>
+                      <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                     </a>
                   </div>
                 </div>

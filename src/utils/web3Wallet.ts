@@ -421,6 +421,168 @@ function base64ToUint8Array(base64: string): Uint8Array {
   return rawTx;
 }
 
+export interface LiveSwapQuotePreview {
+  source: 'jupiter' | 'price_estimate';
+  inputSymbol: string;
+  outputSymbol: string;
+  inputAmountUi: number;
+  liveRatePerOneInput: number;
+  estimatedGrossOutputUi: number;
+  estimatedNetOutputUi: number;
+  minReceivedUi: number;
+  priceImpactPct: number;
+  routeLabel: string;
+}
+
+interface JupiterV6QuoteResponse {
+  outAmount?: string;
+  otherAmountThreshold?: string;
+  priceImpactPct?: string;
+  platformFee?: {
+    amount?: string;
+    feeBps?: number;
+  };
+  routePlan?: Array<{ swapInfo?: { label?: string } }>;
+}
+
+export async function fetchLiveSwapQuote(params: {
+  chainId: string;
+  tokenAddress: string;
+  tokenSymbol: string;
+  side: 'buy' | 'sell';
+  amountUi: number;
+  nativeSymbol: string;
+  nativeUsdPrice: number;
+  tokenPriceUsd: number;
+  signal?: AbortSignal;
+}): Promise<LiveSwapQuotePreview | null> {
+  const {
+    chainId,
+    tokenAddress,
+    tokenSymbol,
+    side,
+    amountUi,
+    nativeSymbol,
+    nativeUsdPrice,
+    tokenPriceUsd,
+    signal,
+  } = params;
+
+  if (!Number.isFinite(amountUi) || amountUi <= 0) return null;
+
+  const meta = getMultiChainMeta(chainId);
+  const inputSymbol = side === 'buy' ? nativeSymbol : tokenSymbol;
+  const outputSymbol = side === 'buy' ? tokenSymbol : nativeSymbol;
+
+  if (meta.isSolana) {
+    const inputMint = side === 'buy' ? SOL_WRAPPED_MINT : tokenAddress;
+    const outputMint = side === 'buy' ? tokenAddress : SOL_WRAPPED_MINT;
+
+    const [inputDecimals, outputDecimals] = await Promise.all([
+      getSolanaMintDecimals(inputMint),
+      getSolanaMintDecimals(outputMint),
+    ]);
+
+    if (signal?.aborted) return null;
+
+    const amountRaw = Math.max(1, Math.round(amountUi * 10 ** inputDecimals));
+    const quoteUrls = [
+      `https://quote-api.jup.ag/v6/quote?inputMint=${encodeURIComponent(
+        inputMint
+      )}&outputMint=${encodeURIComponent(
+        outputMint
+      )}&amount=${amountRaw}&slippageBps=100&platformFeeBps=50`,
+      `https://lite-api.jup.ag/swap/v1/quote?inputMint=${encodeURIComponent(
+        inputMint
+      )}&outputMint=${encodeURIComponent(
+        outputMint
+      )}&amount=${amountRaw}&slippageBps=100&platformFeeBps=50`,
+      `https://lite-api.jup.ag/swap/v1/quote?inputMint=${encodeURIComponent(
+        inputMint
+      )}&outputMint=${encodeURIComponent(outputMint)}&amount=${amountRaw}&slippageBps=100`,
+    ];
+
+    for (const url of quoteUrls) {
+      try {
+        const res = await fetch(url, { signal });
+        if (!res.ok) continue;
+        const quote = (await res.json()) as JupiterV6QuoteResponse;
+        if (!quote?.outAmount) continue;
+
+        const rawOut = Number(quote.outAmount);
+        if (!Number.isFinite(rawOut) || rawOut <= 0) continue;
+
+        const rawFee = Number(quote.platformFee?.amount || '0');
+        const hasPlatformFee = Number.isFinite(rawFee) && rawFee > 0;
+
+        const grossOutputUi =
+          (hasPlatformFee ? rawOut + rawFee : rawOut) / 10 ** outputDecimals;
+        const netOutputUi = hasPlatformFee
+          ? rawOut / 10 ** outputDecimals
+          : grossOutputUi * 0.995;
+
+        const rawThreshold = Number(quote.otherAmountThreshold || '0');
+        const minReceivedUi =
+          Number.isFinite(rawThreshold) && rawThreshold > 0
+            ? (rawThreshold / 10 ** outputDecimals) * (hasPlatformFee ? 1 : 0.995)
+            : netOutputUi * 0.99;
+
+        const rawImpact = Number.parseFloat(quote.priceImpactPct || '0');
+        const priceImpactPct = Number.isFinite(rawImpact)
+          ? Math.max(0, Math.abs(rawImpact) * 100)
+          : 0;
+
+        const dexLabel = quote.routePlan?.[0]?.swapInfo?.label;
+        const hops = quote.routePlan?.length || 1;
+        const routeLabel = dexLabel
+          ? `Jupiter (${dexLabel}${hops > 1 ? ` +${hops - 1}` : ''})`
+          : `Jupiter (${hops}-Hop)`;
+
+        return {
+          source: 'jupiter',
+          inputSymbol,
+          outputSymbol,
+          inputAmountUi: amountUi,
+          liveRatePerOneInput: amountUi > 0 ? grossOutputUi / amountUi : 0,
+          estimatedGrossOutputUi: grossOutputUi,
+          estimatedNetOutputUi: netOutputUi,
+          minReceivedUi,
+          priceImpactPct,
+          routeLabel,
+        };
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return null;
+        }
+        // Try next quote endpoint
+      }
+    }
+  }
+
+  // Fallback market-price estimate for EVM chains or unindexed pools
+  if (nativeUsdPrice > 0 && tokenPriceUsd > 0) {
+    const grossOutputUi =
+      side === 'buy'
+        ? (amountUi * nativeUsdPrice) / tokenPriceUsd
+        : (amountUi * tokenPriceUsd) / nativeUsdPrice;
+    const netOutputUi = grossOutputUi * 0.995;
+    return {
+      source: 'price_estimate',
+      inputSymbol,
+      outputSymbol,
+      inputAmountUi: amountUi,
+      liveRatePerOneInput: amountUi > 0 ? grossOutputUi / amountUi : 0,
+      estimatedGrossOutputUi: grossOutputUi,
+      estimatedNetOutputUi: netOutputUi,
+      minReceivedUi: netOutputUi * 0.99,
+      priceImpactPct: 0,
+      routeLabel: meta.isSolana ? 'DexScreener Market Rate' : `${meta.label} Market Rate`,
+    };
+  }
+
+  return null;
+}
+
 export async function getSolanaMintDecimals(mintAddress: string): Promise<number> {
   if (mintAddress === SOL_WRAPPED_MINT) return 9;
   if (mintAddress === 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v') return 6; // USDC
