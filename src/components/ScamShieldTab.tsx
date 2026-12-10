@@ -7,6 +7,7 @@ import {
   Search,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { NXC_LIVE_STATUS_TEXT, NXC_TOKEN_ADDRESS } from '../data/nexacoreData';
 import { TokenSecurityReport } from '../types/nexacore';
 import {
   formatCompactUsd,
@@ -43,7 +44,15 @@ const QUICK_MULTICHAIN_PRESETS: Array<{
   badge: string;
   chain: 'solana' | 'ethereum' | 'bsc' | 'base' | 'auto';
   address: string;
+  isFeaturedLive?: boolean;
 }> = [
+  {
+    label: '$NXC',
+    badge: 'LIVE',
+    chain: 'solana',
+    address: NXC_TOKEN_ADDRESS,
+    isFeaturedLive: true,
+  },
   {
     label: 'BONK',
     badge: 'SOL',
@@ -252,16 +261,28 @@ export default function ScamShieldTab({
               className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-xs font-bold transition-all cursor-pointer active:scale-[0.98] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 isPresetLoading
                   ? 'border-cyan-300 bg-cyan-500/25 text-white ring-1 ring-cyan-400/50'
+                  : preset.isFeaturedLive
+                  ? isCurrent
+                    ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100 ring-1 ring-emerald-400/50 shadow-[0_0_16px_rgba(16,185,129,0.28)]'
+                    : 'border-emerald-400/70 bg-emerald-500/15 text-emerald-200 hover:border-emerald-300 hover:bg-emerald-500/25 shadow-[0_0_12px_rgba(16,185,129,0.2)]'
                   : isCurrent
                   ? 'border-cyan-400 bg-cyan-500/15 text-cyan-200'
                   : 'border-slate-800 bg-[#06090F] text-slate-300 hover:border-cyan-500/40 hover:text-white'
               }`}
             >
-              {isPresetLoading && (
+              {isPresetLoading ? (
                 <Loader2 className="h-3 w-3 animate-spin text-cyan-300 shrink-0" aria-hidden="true" />
-              )}
+              ) : preset.isFeaturedLive ? (
+                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse shrink-0" aria-hidden="true" />
+              ) : null}
               <span>{preset.label}</span>
-              <span className="text-[10px] text-cyan-300/90">{preset.badge}</span>
+              <span
+                className={`text-[10px] ${
+                  preset.isFeaturedLive ? 'text-emerald-300 font-extrabold' : 'text-cyan-300/90'
+                }`}
+              >
+                {preset.isFeaturedLive ? '(LIVE)' : preset.badge}
+              </span>
             </button>
           );
         })}
@@ -448,6 +469,13 @@ export default function ScamShieldTab({
 
                 {/* Minimal Token Header Info */}
                 <div className="min-w-0 flex-1 space-y-1.5">
+                  {selectedReport.address === NXC_TOKEN_ADDRESS && (
+                    <div className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-2.5 py-1 font-mono text-[10px] font-bold text-emerald-200">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" aria-hidden="true" />
+                      <span>{NXC_LIVE_STATUS_TEXT}</span>
+                    </div>
+                  )}
+
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     <h2 className="font-display text-lg sm:text-2xl font-bold text-white truncate">
                       {selectedReport.name}
@@ -457,7 +485,7 @@ export default function ScamShieldTab({
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-slate-400">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 font-mono text-xs text-slate-400">
                     <span className="font-semibold text-cyan-300">{chainBadge}</span>
                     <span aria-hidden="true">·</span>
                     <a

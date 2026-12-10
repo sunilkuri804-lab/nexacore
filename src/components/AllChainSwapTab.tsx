@@ -1,6 +1,13 @@
 import { ArrowLeft, CheckCircle2, ExternalLink, Loader2, ShieldCheck, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { SOLANA_TRADE_TOKENS, SwapTargetConfig } from '../data/nexacoreData';
+import { useEffect, useRef, useState } from 'react';
+import {
+  NXC_DEXSCREENER_URL,
+  NXC_JUPITER_SWAP_URL,
+  NXC_LIVE_STATUS_TEXT,
+  NXC_TOKEN_ADDRESS,
+  SOLANA_TRADE_TOKENS,
+  SwapTargetConfig,
+} from '../data/nexacoreData';
 import { ConnectedWallet, TokenSecurityReport } from '../types/nexacore';
 import { logUserActivity } from '../utils/activityLogger';
 import { formatTokenPrice, shortenAddress } from '../utils/securityEngine';
@@ -30,7 +37,7 @@ interface AllChainSwapTabProps {
   wallet: ConnectedWallet | null;
   selectedReport: TokenSecurityReport | null;
   prefillToken?: SwapTargetConfig | null;
-  requestedSide?: { side: 'buy' | 'sell'; nonce: number } | null;
+  requestedSide?: { side: 'buy' | 'sell'; nonce: number; focusSwap?: boolean } | null;
   onSwapSuccess: (nxcReceived: number, burnedUsd: number) => void;
   onFeeApproved: () => void;
   onWalletConnected?: (address: string, providerType?: 'phantom' | 'metamask') => void;
@@ -99,6 +106,9 @@ export default function AllChainSwapTab({
     chainLabel: string;
   } | null>(null);
 
+  const swapBoxRef = useRef<HTMLDivElement | null>(null);
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
+
   const activeChainId = selectedReport?.chainId || 'solana';
   const chainMeta = getMultiChainMeta(activeChainId);
   const tokenAddress = selectedReport?.address || SOLANA_TRADE_TOKENS[0].mint;
@@ -135,6 +145,13 @@ export default function AllChainSwapTab({
       setAmountInput(chainMeta.isSolana ? '0.1' : '0.05');
     } else {
       setAmountInput(tokenBalance > 0 ? String(tokenBalance) : '');
+    }
+    if (requestedSide.focusSwap) {
+      const timer = setTimeout(() => {
+        swapBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        amountInputRef.current?.focus({ preventScroll: true });
+      }, 90);
+      return () => clearTimeout(timer);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestedSide?.nonce]);
@@ -337,14 +354,63 @@ export default function AllChainSwapTab({
 
       {/* Header + Timeframe Controls + Open Full Chart */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-cyan-400">
-            Live Multi-Chain Chart &amp; Instant Trade
-          </span>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-cyan-400">
+              Live Multi-Chain Chart &amp; Instant Trade
+            </span>
+            {selectedReport && (
+              <span className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                AI Safety: {Math.round(selectedReport.safetyScore)}%
+              </span>
+            )}
+          </div>
           <h2 className="font-display text-lg sm:text-xl font-bold text-white">
             {tokenName} (${tokenSymbol}) ·{' '}
             <span className="font-mono text-sm text-cyan-300">{displayChainBadge}</span>
           </h2>
+          {tokenAddress === NXC_TOKEN_ADDRESS && (
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-2.5 py-1 font-mono text-[10px] font-bold text-emerald-200">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" aria-hidden="true" />
+                {NXC_LIVE_STATUS_TEXT}
+              </span>
+              <a
+                href={NXC_DEXSCREENER_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() =>
+                  logUserActivity('Buy $NXC Clicked', {
+                    source: 'trade_header',
+                    target: 'dexscreener',
+                    token: 'NXC',
+                    address: NXC_TOKEN_ADDRESS,
+                  })
+                }
+                className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-emerald-400 to-cyan-400 px-2.5 py-1 font-mono text-[11px] font-extrabold text-slate-950 hover:brightness-110 whitespace-nowrap"
+              >
+                <span>Buy $NXC</span>
+                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+              </a>
+              <a
+                href={NXC_JUPITER_SWAP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() =>
+                  logUserActivity('Swap on Jupiter Clicked', {
+                    source: 'trade_header',
+                    target: 'jupiter',
+                    token: 'NXC',
+                    address: NXC_TOKEN_ADDRESS,
+                  })
+                }
+                className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/50 bg-[#06090F] px-2.5 py-1 font-mono text-[11px] font-bold text-cyan-200 hover:bg-cyan-500/15 whitespace-nowrap"
+              >
+                <span>Swap on Jupiter</span>
+                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+              </a>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
@@ -414,16 +480,24 @@ export default function AllChainSwapTab({
       {/* Multi-Chain Manual Buy / Sell Panel */}
       <div
         id="step-2-manual-trade"
+        ref={swapBoxRef}
         className="scroll-mt-20 rounded-xl border border-slate-800 bg-[#06090F] p-4 sm:p-5 space-y-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="font-mono text-xs text-slate-300">
-            Router:{' '}
-            <strong className="text-cyan-300">
-              {chainMeta.isSolana
-                ? 'Solana Mainnet (Jupiter v1 + Phantom)'
-                : `${chainMeta.label} (${displayChainBadge} · EVM Web3 / Phantom Multi-Chain)`}
-            </strong>
+          <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-slate-300">
+            <span>
+              Router:{' '}
+              <strong className="text-cyan-300">
+                {chainMeta.isSolana
+                  ? 'Solana Mainnet (Jupiter v1 + Phantom)'
+                  : `${chainMeta.label} (${displayChainBadge} · EVM Web3 / Phantom Multi-Chain)`}
+              </strong>
+            </span>
+            {tokenAddress === NXC_TOKEN_ADDRESS && side === 'buy' && (
+              <span className="rounded-md border border-emerald-400/50 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                Buy $NXC with SOL
+              </span>
+            )}
           </div>
           <div className="font-mono text-xs text-slate-400 tabular-nums">
             {side === 'buy'
@@ -493,6 +567,7 @@ export default function AllChainSwapTab({
               {side === 'buy' ? chainMeta.nativeSymbol : `$${tokenSymbol}`}
             </span>
             <input
+              ref={amountInputRef}
               type="number"
               min="0"
               step="any"
@@ -595,7 +670,9 @@ export default function AllChainSwapTab({
           {isExecuting
             ? 'Waiting for Wallet Approval...'
             : side === 'buy'
-            ? `🟢 Review & Buy ${tokenSymbol} (${numericAmount || 0} ${chainMeta.nativeSymbol})`
+            ? tokenAddress === NXC_TOKEN_ADDRESS
+              ? `🟢 Buy $NXC with SOL (${numericAmount || 0} SOL)`
+              : `🟢 Review & Buy ${tokenSymbol} (${numericAmount || 0} ${chainMeta.nativeSymbol})`
             : `🔴 Review & Sell ${numericAmount || 0} ${tokenSymbol}`}
         </button>
 

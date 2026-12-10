@@ -618,24 +618,16 @@ export default function DexTerminal({
   };
 
   const handleUnlockVipClick = () => {
-    if (NXC_TOKEN_ADDRESS !== 'COMING_SOON_DEC_7') {
-      void analyzeTokenAddress(NXC_TOKEN_ADDRESS, 'solana')
-        .then((rep) => {
-          onSelectTokenReport(rep);
-          setActiveTab('swap');
-        })
-        .catch(() => {
-          setSelectedChainSlug('solana');
-          setSelectedMint(NXC_TOKEN_ADDRESS);
-          setActiveTab('swap');
-        });
-      return;
-    }
-    if (!wallet) {
-      onConnectPhantomClick();
-    } else {
-      onOpenWalletModal();
-    }
+    void analyzeTokenAddress(NXC_TOKEN_ADDRESS, 'solana')
+      .then((rep) => {
+        onSelectTokenReport(rep);
+        setActiveTab('swap');
+      })
+      .catch(() => {
+        setSelectedChainSlug('solana');
+        setSelectedMint(NXC_TOKEN_ADDRESS);
+        setActiveTab('swap');
+      });
   };
 
   const currentNxc = wallet?.nxcBalance ?? 0;

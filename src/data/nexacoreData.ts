@@ -1,6 +1,10 @@
 import { LiveFeedItem } from '../types/nexacore';
 
-export const NXC_TOKEN_ADDRESS = 'COMING_SOON_DEC_7';
+export const NXC_TOKEN_ADDRESS = 'FrrC9bGLTF8ryKtiWEKhNTrPA2gKz3xUkbZVXfxzQGrG';
+export const NXC_DEXSCREENER_URL = `https://dexscreener.com/solana/${NXC_TOKEN_ADDRESS}`;
+export const NXC_JUPITER_SWAP_URL = `https://jup.ag/swap/SOL-${NXC_TOKEN_ADDRESS}`;
+export const NXC_LIVE_STATUS_TEXT =
+  'LIVE ON METEORA • 100% LP Locked • Mint & Freeze Revoked';
 
 export const TEAM_SOL_WALLET = '9XEcqn4CfftDGx3DJLdHgPc7KoF9YPUgeQvHaBztCEt2';
 export const TEAM_EVM_WALLET = '0x8deed14234e7fa1a5efbf4e6de2a7dfd19e56f1f';
@@ -14,6 +18,12 @@ export interface DemoTokenPreset {
 }
 
 export const DEMO_TOKENS: DemoTokenPreset[] = [
+  {
+    label: '$NXC (Solana LIVE)',
+    symbol: 'NXC',
+    chain: 'solana',
+    address: NXC_TOKEN_ADDRESS,
+  },
   {
     label: 'BONK (Solana)',
     symbol: 'BONK',
@@ -185,7 +195,7 @@ export const SWAP_TARGETS: SwapTargetConfig[] = [
     chain: 'Solana',
     chainType: 'solana',
     lifiChainId: 1151111081099710,
-    contractAddress: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+    contractAddress: NXC_TOKEN_ADDRESS,
   },
   {
     symbol: 'BONK',
@@ -233,6 +243,12 @@ export interface SolanaTradeTokenPreset {
 }
 
 export const SOLANA_TRADE_TOKENS: SolanaTradeTokenPreset[] = [
+  {
+    symbol: 'NXC',
+    name: 'NexaCore AI',
+    mint: NXC_TOKEN_ADDRESS,
+    decimals: 6,
+  },
   {
     symbol: 'BONK',
     name: 'Bonk',

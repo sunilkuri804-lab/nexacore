@@ -87,11 +87,25 @@ export async function checkNxcTokenBalance(
   address: string,
   providerType: 'phantom' | 'metamask'
 ): Promise<number> {
-  if (NXC_TOKEN_ADDRESS === 'COMING_SOON_DEC_7') {
+  if (!NXC_TOKEN_ADDRESS) {
     return 0;
   }
 
-  if (providerType === 'metamask' && typeof window !== 'undefined' && window.ethereum) {
+  if (providerType === 'phantom' && !address.startsWith('0x')) {
+    try {
+      const { uiAmount } = await fetchSolanaSplTokenBalance(address, NXC_TOKEN_ADDRESS);
+      return uiAmount;
+    } catch {
+      return 0;
+    }
+  }
+
+  if (
+    providerType === 'metamask' &&
+    NXC_TOKEN_ADDRESS.startsWith('0x') &&
+    typeof window !== 'undefined' &&
+    window.ethereum
+  ) {
     try {
       const paddedAddr = address.toLowerCase().replace('0x', '').padStart(64, '0');
       const data = `0x70a08231${paddedAddr}`;
@@ -132,7 +146,7 @@ export async function connectRealSolanaWallet(): Promise<ConnectedWallet> {
     address,
     chainLabel: 'Solana Mainnet',
     nxcBalance: balance,
-    isVipHolder: balance > 0,
+    isVipHolder: balance >= 50000,
     isDemo: false,
     connectionMode: 'extension',
   };
@@ -224,7 +238,7 @@ export async function connectRealEvmWallet(): Promise<ConnectedWallet> {
     address,
     chainLabel: mapEvmChainLabel(chainIdHex),
     nxcBalance: balance,
-    isVipHolder: balance > 0,
+    isVipHolder: balance >= 50000,
     isDemo: false,
     connectionMode: 'extension',
   };
@@ -348,6 +362,7 @@ export async function payTeamFeeViaWallet(
 
 export async function fetchLiveSwapTokenPrices(): Promise<Record<string, number>> {
   const tokensToFetch: { symbol: string; address: string }[] = [
+    { symbol: 'NXC', address: NXC_TOKEN_ADDRESS },
     { symbol: 'SOL', address: 'So11111111111111111111111111111111111111112' },
     { symbol: 'ETH', address: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2' },
     { symbol: 'BNB', address: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c' },
@@ -411,14 +426,20 @@ export async function getSolanaMintDecimals(mintAddress: string): Promise<number
   if (mintAddress === 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v') return 6; // USDC
   if (mintAddress === 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263') return 5; // BONK
   if (mintAddress === 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm') return 6; // WIF
-  try {
-    const conn = new Connection('https://api.mainnet-beta.solana.com', 'confirmed');
-    const info = await conn.getParsedAccountInfo(new PublicKey(mintAddress));
-    const parsed = (info.value?.data as { parsed?: { info?: { decimals?: number } } } | undefined)
-      ?.parsed?.info?.decimals;
-    if (typeof parsed === 'number') return parsed;
-  } catch {
-    // fallback decimals
+  const endpoints = [
+    'https://api.mainnet-beta.solana.com',
+    'https://solana-rpc.publicnode.com',
+  ];
+  for (const url of endpoints) {
+    try {
+      const conn = new Connection(url, 'confirmed');
+      const info = await conn.getParsedAccountInfo(new PublicKey(mintAddress));
+      const parsed = (info.value?.data as { parsed?: { info?: { decimals?: number } } } | undefined)
+        ?.parsed?.info?.decimals;
+      if (typeof parsed === 'number') return parsed;
+    } catch {
+      // try next RPC
+    }
   }
   return 6;
 }

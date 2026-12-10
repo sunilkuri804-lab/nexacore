@@ -10,8 +10,14 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
-import { NXC_TOKEN_ADDRESS } from '../data/nexacoreData';
+import {
+  NXC_DEXSCREENER_URL,
+  NXC_JUPITER_SWAP_URL,
+  NXC_LIVE_STATUS_TEXT,
+  NXC_TOKEN_ADDRESS,
+} from '../data/nexacoreData';
 import { ConnectedWallet, WalletProviderType } from '../types/nexacore';
+import { logUserActivity } from '../utils/activityLogger';
 import {
   connectEvmWithMobileFallback,
   connectSolanaWithMobileFallback,
@@ -107,27 +113,52 @@ export default function WalletModal({
           </button>
         </div>
 
-        {/* Real $NXC Contract Verification Box */}
-        <div className="mt-4 rounded-lg border border-cyan-500/30 bg-[#070D17] px-3.5 py-2.5 text-xs space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-slate-400">VIP Token Contract (50,000+ $NXC)</span>
-            <span className="font-mono font-semibold text-cyan-300">Auto-Trader Pro Gate</span>
+        {/* Real $NXC VIP Access Box */}
+        <div className="mt-4 rounded-lg border border-emerald-500/35 bg-[#070D17] px-3.5 py-2.5 text-xs space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono font-bold text-emerald-300">
+              {NXC_LIVE_STATUS_TEXT}
+            </span>
           </div>
-          <div className="font-mono text-[11px] text-slate-200 break-all">
-            NXC_TOKEN_ADDRESS = &quot;{NXC_TOKEN_ADDRESS}&quot;
-          </div>
-          {onSwapNxc && (
-            <button
-              type="button"
-              onClick={() => {
-                onSwapNxc();
-                onClose();
-              }}
-              className="w-full rounded-md border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25 transition-colors cursor-pointer"
+          <p className="text-[11px] text-slate-300">
+            Hold 50,000+ $NXC in your Solana wallet to unlock the VIP AI Auto-Trade Bot.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <a
+              href={NXC_DEXSCREENER_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() =>
+                logUserActivity('Buy $NXC Clicked', {
+                  source: 'wallet_modal',
+                  target: 'dexscreener',
+                  token: 'NXC',
+                  address: NXC_TOKEN_ADDRESS,
+                })
+              }
+              className="inline-flex items-center justify-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25 transition-colors"
             >
-              ⚡ Buy / Swap 50,000 $NXC Now (0.5% Fee) →
-            </button>
-          )}
+              <span>Buy $NXC</span>
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </a>
+            <a
+              href={NXC_JUPITER_SWAP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() =>
+                logUserActivity('Swap on Jupiter Clicked', {
+                  source: 'wallet_modal',
+                  target: 'jupiter',
+                  token: 'NXC',
+                  address: NXC_TOKEN_ADDRESS,
+                })
+              }
+              className="inline-flex items-center justify-center gap-1.5 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-bold text-cyan-200 hover:bg-cyan-500/20 transition-colors"
+            >
+              <span>Swap on Jupiter</span>
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </a>
+          </div>
         </div>
 
         {pendingActionNotice && !wallet && (

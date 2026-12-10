@@ -11,7 +11,13 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { SOLANA_TRADE_TOKENS } from '../data/nexacoreData';
+import {
+  NXC_DEXSCREENER_URL,
+  NXC_JUPITER_SWAP_URL,
+  NXC_LIVE_STATUS_TEXT,
+  NXC_TOKEN_ADDRESS,
+  SOLANA_TRADE_TOKENS,
+} from '../data/nexacoreData';
 import { ConnectedWallet, TokenSecurityReport } from '../types/nexacore';
 import { logUserActivity } from '../utils/activityLogger';
 import {
@@ -663,13 +669,42 @@ export default function StepThreeVipTokenomics({
               VIP UNLOCKED
             </span>
           ) : (
-            <button
-              type="button"
-              onClick={onBuyNxcClick}
-              className="rounded-xl bg-cyan-500 px-3 py-1.5 font-mono text-xs font-extrabold text-slate-950 hover:bg-cyan-400 cursor-pointer whitespace-nowrap"
-            >
-              Buy 50,000 $NXC
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={NXC_DEXSCREENER_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() =>
+                  logUserActivity('Buy $NXC Clicked', {
+                    source: 'vip_header',
+                    target: 'dexscreener',
+                    token: 'NXC',
+                    address: NXC_TOKEN_ADDRESS,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 px-3 py-1.5 font-mono text-xs font-extrabold text-slate-950 hover:brightness-110 cursor-pointer whitespace-nowrap"
+              >
+                <span>Buy 50,000 $NXC</span>
+                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+              </a>
+              <a
+                href={NXC_JUPITER_SWAP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() =>
+                  logUserActivity('Swap on Jupiter Clicked', {
+                    source: 'vip_header',
+                    target: 'jupiter',
+                    token: 'NXC',
+                    address: NXC_TOKEN_ADDRESS,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/50 bg-[#06090F] px-3 py-1.5 font-mono text-xs font-bold text-cyan-200 hover:bg-cyan-500/15 cursor-pointer whitespace-nowrap"
+              >
+                <span>Swap on Jupiter</span>
+                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+              </a>
+            </div>
           )}
         </div>
       </div>
@@ -713,7 +748,7 @@ export default function StepThreeVipTokenomics({
             }`}
           >
             🎯 Selected Chart Token (
-            {selectedReport ? `$${selectedReport.symbol}` : 'BONK'})
+            {selectedReport ? `$${selectedReport.symbol}` : '$NXC'})
           </button>
           <button
             type="button"
@@ -1070,37 +1105,69 @@ export default function StepThreeVipTokenomics({
               </button>
             </div>
 
-            <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 text-sm text-amber-100 leading-relaxed">
-              VIP Required: You need at least <strong>50,000 $NXC</strong> in your wallet to start
-              the AI Auto-Bot.
+            <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 text-sm text-amber-100 leading-relaxed space-y-2">
+              <p>
+                VIP Required: You need at least <strong>50,000 $NXC</strong> in your Solana wallet to
+                unlock the VIP AI Auto-Bot.
+              </p>
+              <p className="font-mono text-[11px] text-emerald-300">
+                {NXC_LIVE_STATUS_TEXT}
+              </p>
             </div>
 
-            <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#06090F] px-4 py-3 font-mono text-xs">
-              <span className="text-slate-400">Detected Wallet Balance</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-[#06090F] px-4 py-3 font-mono text-xs">
+              <span className="text-slate-400">On-Chain $NXC Balance</span>
               <span className="font-bold text-amber-300">
                 {currentNxcBalance.toLocaleString()} / 50,000 $NXC
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <button
-                type="button"
-                onClick={() => setIsVipModalOpen(false)}
-                className="rounded-xl border border-slate-700 bg-[#06090F] py-3 text-sm font-bold text-slate-300 hover:bg-slate-800 cursor-pointer"
-              >
-                Close
-              </button>
-              <button
-                type="button"
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+              <a
+                href={NXC_DEXSCREENER_URL}
+                target="_blank"
+                rel="noopener noreferrer"
                 onClick={() => {
+                  logUserActivity('Buy $NXC Clicked', {
+                    source: 'vip_modal',
+                    target: 'dexscreener',
+                    token: 'NXC',
+                    address: NXC_TOKEN_ADDRESS,
+                  });
                   setIsVipModalOpen(false);
-                  onBuyNxcClick();
                 }}
-                className="rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 py-3 text-sm font-extrabold text-slate-950 hover:brightness-110 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 py-3 px-3 text-sm font-extrabold text-slate-950 hover:brightness-110 cursor-pointer"
               >
-                Buy 50,000 $NXC
-              </button>
+                <span>Buy 50,000 $NXC</span>
+                <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+              </a>
+              <a
+                href={NXC_JUPITER_SWAP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => {
+                  logUserActivity('Swap on Jupiter Clicked', {
+                    source: 'vip_modal',
+                    target: 'jupiter',
+                    token: 'NXC',
+                    address: NXC_TOKEN_ADDRESS,
+                  });
+                  setIsVipModalOpen(false);
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-cyan-400/50 bg-[#06090F] py-3 px-3 text-sm font-bold text-cyan-200 hover:bg-cyan-500/15 cursor-pointer"
+              >
+                <span>Swap on Jupiter</span>
+                <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+              </a>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setIsVipModalOpen(false)}
+              className="w-full rounded-xl border border-slate-700 bg-[#06090F] py-2.5 text-xs font-bold text-slate-300 hover:bg-slate-800 cursor-pointer"
+            >
+              Close
+            </button>
           </div>
         </div>
       )}

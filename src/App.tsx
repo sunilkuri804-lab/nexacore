@@ -1,4 +1,5 @@
 import { Analytics } from '@vercel/analytics/react';
+import { ExternalLink } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import AllChainSwapTab from './components/AllChainSwapTab';
 import LaunchBanner from './components/LaunchBanner';
@@ -8,6 +9,9 @@ import TopNav from './components/TopNav';
 import WalletModal from './components/WalletModal';
 import {
   BURN_ADDRESS,
+  NXC_DEXSCREENER_URL,
+  NXC_JUPITER_SWAP_URL,
+  NXC_LIVE_STATUS_TEXT,
   NXC_TOKEN_ADDRESS,
   SWAP_TARGETS,
   SwapTargetConfig,
@@ -20,8 +24,17 @@ import {
   WalletProviderType,
 } from './types/nexacore';
 import { logUserActivity } from './utils/activityLogger';
-import { analyzeTokenAddress, searchDexScreenerTokens } from './utils/securityEngine';
-import { connectRealSolanaWallet, getPhantomProvider } from './utils/web3Wallet';
+import {
+  analyzeNxcTokenLiveOrFallback,
+  analyzeTokenAddress,
+  createFallbackNxcReport,
+  searchDexScreenerTokens,
+} from './utils/securityEngine';
+import {
+  checkNxcTokenBalance,
+  connectRealSolanaWallet,
+  getPhantomProvider,
+} from './utils/web3Wallet';
 
 export default function App() {
   const [wallet, setWallet] = useState<ConnectedWallet | null>(null);
@@ -29,10 +42,10 @@ export default function App() {
   const [prefillSwapToken, setPrefillSwapToken] = useState<SwapTargetConfig | null>(null);
 
   // TOP SECTION: Universal Multi-Chain Search & AI Scanner State
-  const [searchQuery, setSearchQuery] = useState('BONK');
+  const [searchQuery, setSearchQuery] = useState('$NXC');
   const [searchResults, setSearchResults] = useState<TokenSecurityReport[]>([]);
   const [selectedSecurityReport, setSelectedSecurityReport] =
-    useState<TokenSecurityReport | null>(null);
+    useState<TokenSecurityReport | null>(() => createFallbackNxcReport());
   const [isSearchingToken, setIsSearchingToken] = useState(false);
   const [loadingPresetKey, setLoadingPresetKey] = useState<string | null>(null);
   const [isChartLoading, setIsChartLoading] = useState(false);
@@ -43,14 +56,12 @@ export default function App() {
   const [requestedTradeSide, setRequestedTradeSide] = useState<{
     side: 'buy' | 'sell';
     nonce: number;
+    focusSwap?: boolean;
   } | null>(null);
 
   const isVipNxcHolder = (connected: ConnectedWallet | null): boolean => {
     if (!connected) return false;
-    if (NXC_TOKEN_ADDRESS !== 'COMING_SOON_DEC_7') {
-      return connected.nxcBalance >= 50000;
-    }
-    return connected.isVipHolder && connected.nxcBalance >= 50000;
+    return connected.nxcBalance >= 50000;
   };
 
   const hasVipStatus = isVipNxcHolder(wallet);
@@ -108,7 +119,10 @@ export default function App() {
     setIsSearchingToken(true);
     setLoadingPresetKey(presetKey ?? label);
     try {
-      const report = await analyzeTokenAddress(address, chain);
+      const report =
+        address === NXC_TOKEN_ADDRESS
+          ? await analyzeNxcTokenLiveOrFallback()
+          : await analyzeTokenAddress(address, chain);
       setSelectedSecurityReport(report);
       setSearchResults((prev) => {
         const filtered = prev.filter(
@@ -147,7 +161,10 @@ export default function App() {
           setIsSearchingToken(false);
         });
     } else {
-      void handleRunSearch('BONK', false);
+      void analyzeNxcTokenLiveOrFallback().then((nxcReport) => {
+        setSelectedSecurityReport(nxcReport);
+        setSearchResults([nxcReport]);
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -205,11 +222,32 @@ export default function App() {
     });
   };
 
+  const refreshOnChainNxcBalance = async (targetWallet: ConnectedWallet | null) => {
+    if (!targetWallet || targetWallet.isDemo) return;
+    try {
+      const liveBalance = await checkNxcTokenBalance(
+        targetWallet.address,
+        targetWallet.provider
+      );
+      setWallet((prev) =>
+        prev && prev.address === targetWallet.address
+          ? {
+              ...prev,
+              nxcBalance: liveBalance,
+              isVipHolder: liveBalance >= 50000,
+            }
+          : prev
+      );
+    } catch {
+      // keep existing wallet balance if RPC temporarily unavailable
+    }
+  };
+
   const handleWalletConnectedFromAction = (
     address: string,
     providerType: 'phantom' | 'metamask' = 'phantom'
   ) => {
-    setWallet({
+    const newWallet: ConnectedWallet = {
       provider: providerType,
       providerName: providerType === 'phantom' ? 'Phantom' : 'MetaMask / EVM',
       address,
@@ -218,7 +256,9 @@ export default function App() {
       isVipHolder: false,
       isDemo: false,
       connectionMode: 'extension',
-    });
+    };
+    setWallet(newWallet);
+    void refreshOnChainNxcBalance(newWallet);
   };
 
   const handleSwapSuccessUpdate = (nxcReceived: number) => {
@@ -233,37 +273,44 @@ export default function App() {
           : null
       );
     }
+    if (wallet && !wallet.isDemo) {
+      void refreshOnChainNxcBalance(wallet);
+    }
   };
 
   const switchToView = (
     view: 'scanner' | 'trade' | 'bot',
-    targetSide?: 'buy' | 'sell'
+    targetSide?: 'buy' | 'sell',
+    focusSwap = false
   ) => {
     if (view === 'trade' && targetSide) {
-      setRequestedTradeSide({ side: targetSide, nonce: Date.now() });
+      setRequestedTradeSide({ side: targetSide, nonce: Date.now(), focusSwap });
+    }
+    if (view === 'bot' && wallet && !wallet.isDemo) {
+      void refreshOnChainNxcBalance(wallet);
     }
     setActiveView(view);
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    if (!focusSwap) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
   };
 
   const handleBuyNxcClick = () => {
     logUserActivity('Buy $NXC Clicked', {
       token: 'NXC',
+      address: NXC_TOKEN_ADDRESS,
       chain: 'solana',
     });
-    if (NXC_TOKEN_ADDRESS !== 'COMING_SOON_DEC_7') {
-      void analyzeTokenAddress(NXC_TOKEN_ADDRESS, 'solana')
-        .then((rep) => {
-          setSelectedSecurityReport(rep);
-          switchToView('trade', 'buy');
-        })
-        .catch(() => {
-          setIsWalletModalOpen(true);
-        });
-      return;
-    }
+
     setPrefillSwapToken({ ...SWAP_TARGETS[0] });
-    setIsWalletModalOpen(true);
+    if (selectedSecurityReport?.address !== NXC_TOKEN_ADDRESS) {
+      setSelectedSecurityReport(createFallbackNxcReport());
+    }
+    switchToView('trade', 'buy', true);
+
+    void analyzeNxcTokenLiveOrFallback().then((rep) => {
+      setSelectedSecurityReport(rep);
+    });
   };
 
   return (
@@ -308,7 +355,11 @@ export default function App() {
                   chain: selectedSecurityReport?.chainId || 'all',
                   safetyScore: selectedSecurityReport?.safetyScore ?? 'N/A',
                 });
-                switchToView('trade', 'buy');
+                switchToView(
+                  'trade',
+                  'buy',
+                  selectedSecurityReport?.address === NXC_TOKEN_ADDRESS
+                );
               }}
               onSellAction={() => {
                 logUserActivity('Sell Clicked', {
@@ -378,19 +429,60 @@ export default function App() {
           <div className="mx-auto max-w-[1080px] px-4 py-6 sm:px-6">
             <div className="rounded-2xl border border-slate-800 bg-[#0B121F] p-5 space-y-4">
               <div className="space-y-3">
-                <div className="space-y-1">
-                  <div className="font-mono text-xs font-bold uppercase tracking-wider text-cyan-400">
-                    $NXC Tokenomics &amp; Burn
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2 font-mono text-xs font-bold uppercase tracking-wider text-cyan-400">
+                      <span>$NXC Tokenomics &amp; Burn</span>
+                      <span className="rounded-md border border-emerald-500/45 bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-200 normal-case">
+                        {NXC_LIVE_STATUS_TEXT}
+                      </span>
+                    </div>
+                    <div className="font-display text-lg font-bold text-white">
+                      Total Supply: 5,000,000,000 (500 Crore / 5B $NXC)
+                    </div>
                   </div>
-                  <div className="font-display text-lg font-bold text-white">
-                    Total Supply: 5,000,000,000 (500 Crore / 5B $NXC)
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <a
+                      href={NXC_DEXSCREENER_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() =>
+                        logUserActivity('Buy $NXC Clicked', {
+                          source: 'tokenomics_footer',
+                          target: 'dexscreener',
+                          token: 'NXC',
+                          address: NXC_TOKEN_ADDRESS,
+                        })
+                      }
+                      className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 px-4 py-1.5 text-xs sm:text-sm font-extrabold text-slate-950 hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+                    >
+                      <span>Buy $NXC</span>
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    </a>
+                    <a
+                      href={NXC_JUPITER_SWAP_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() =>
+                        logUserActivity('Swap on Jupiter Clicked', {
+                          source: 'tokenomics_footer',
+                          target: 'jupiter',
+                          token: 'NXC',
+                          address: NXC_TOKEN_ADDRESS,
+                        })
+                      }
+                      className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-cyan-400/50 bg-[#06090F] px-3.5 py-1.5 font-mono text-xs font-bold text-cyan-200 hover:border-cyan-300 hover:bg-cyan-500/15 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+                    >
+                      <span>Swap on Jupiter</span>
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    </a>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 font-mono text-xs sm:text-sm">
                   <div className="rounded-xl border border-cyan-400/50 bg-cyan-500/15 px-4 py-3 text-cyan-100 font-extrabold shadow-[0_0_20px_rgba(6,182,212,0.16)]">
-                    🔒 80% Public Liquidity Pool (400 Crore / 4B $NXC) — Locked for 12 Months on
-                    Meteora
+                    🔒 80% Public Liquidity Pool (400 Crore / 4B $NXC) — 100% LP Locked on Meteora
                   </div>
                   <div className="rounded-xl border border-emerald-400/50 bg-emerald-500/15 px-4 py-3 text-emerald-100 font-extrabold shadow-[0_0_20px_rgba(16,185,129,0.16)]">
                     🔒 20% Team / Growth Allocation (100 Crore / 1B $NXC) — Locked for 12 Months
@@ -433,7 +525,7 @@ export default function App() {
         onConnectDemo={handleConnectDemo}
         onToggleVip={handleToggleVip}
         onDisconnect={() => setWallet(null)}
-        onSwapNxc={() => setPrefillSwapToken({ ...SWAP_TARGETS[0] })}
+        onSwapNxc={handleBuyNxcClick}
       />
       <Analytics />
     </div>
