@@ -3,6 +3,7 @@ import { ExternalLink } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import AllChainSwapTab from './components/AllChainSwapTab';
 import LaunchBanner from './components/LaunchBanner';
+import NexaCoreGamePage from './components/NexaCoreGamePage';
 import ScamShieldTab from './components/ScamShieldTab';
 import StepThreeVipTokenomics from './components/StepThreeVipTokenomics';
 import TopNav from './components/TopNav';
@@ -36,7 +37,15 @@ import {
   getPhantomProvider,
 } from './utils/web3Wallet';
 
+function isGamePathname(pathname: string): boolean {
+  const normalized = pathname.replace(/\/+$/, '') || '/';
+  return normalized === '/game';
+}
+
 export default function App() {
+  const [pathname, setPathname] = useState<string>(() =>
+    typeof window !== 'undefined' ? window.location.pathname : '/'
+  );
   const [wallet, setWallet] = useState<ConnectedWallet | null>(null);
   const [isWalletModalOpen, setIsWalletModalOpen] = useState(false);
   const [prefillSwapToken, setPrefillSwapToken] = useState<SwapTargetConfig | null>(null);
@@ -168,6 +177,23 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePopState = () => {
+      setPathname(window.location.pathname);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const navigateToPath = (nextPath: string) => {
+    if (typeof window !== 'undefined' && window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+    }
+    setPathname(nextPath);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
 
   const handleConnectWalletClick = async () => {
     if (wallet) {
@@ -313,6 +339,15 @@ export default function App() {
     });
   };
 
+  if (isGamePathname(pathname)) {
+    return (
+      <>
+        <NexaCoreGamePage onBackToHome={() => navigateToPath('/')} />
+        <Analytics />
+      </>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#06090F] text-slate-100 flex flex-col">
       <TopNav
@@ -321,7 +356,10 @@ export default function App() {
         onConnectWalletClick={() => void handleConnectWalletClick()}
       />
 
-      <LaunchBanner onBuyNxcClick={handleBuyNxcClick} />
+      <LaunchBanner
+        onBuyNxcClick={handleBuyNxcClick}
+        onPlayMiniAppClick={() => navigateToPath('/game')}
+      />
 
       {/* Dedicated Single-View Container (Instant Switch, Zero Long Page Scrolling) */}
       <main className="mx-auto w-full max-w-[1080px] flex-1 px-4 py-5 sm:px-6">

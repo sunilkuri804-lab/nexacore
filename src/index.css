@@ -38,8 +38,24 @@
   animation: revealSection 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes tapFloatUp {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -20%) scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -140%) scale(1.12);
+  }
+}
+
+.animate-tap-float {
+  animation: tapFloatUp 650ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-reveal {
+  .animate-reveal,
+  .animate-tap-float {
     animation: none;
   }
 }

@@ -1,4 +1,4 @@
-import { ExternalLink, Rocket } from 'lucide-react';
+import { ExternalLink, Gamepad2, Rocket } from 'lucide-react';
 import {
   NXC_DEXSCREENER_URL,
   NXC_JUPITER_SWAP_URL,
@@ -9,9 +9,13 @@ import { logUserActivity } from '../utils/activityLogger';
 
 interface LaunchBannerProps {
   onBuyNxcClick: () => void;
+  onPlayMiniAppClick: () => void;
 }
 
-export default function LaunchBanner({ onBuyNxcClick }: LaunchBannerProps) {
+export default function LaunchBanner({
+  onBuyNxcClick,
+  onPlayMiniAppClick,
+}: LaunchBannerProps) {
   return (
     <div className="border-b border-emerald-500/40 bg-gradient-to-r from-[#07181E] via-[#0B1F26] to-[#07181E] shadow-[0_0_28px_rgba(16,185,129,0.18)]">
       <div className="mx-auto flex max-w-[1080px] flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
@@ -37,6 +41,19 @@ export default function LaunchBanner({ onBuyNxcClick }: LaunchBannerProps) {
           >
             Buy $NXC
           </button>
+
+          <a
+            href="/game"
+            onClick={(e) => {
+              e.preventDefault();
+              logUserActivity('Play Mini-App Clicked', { source: 'homepage_banner' });
+              onPlayMiniAppClick();
+            }}
+            className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-cyan-400/80 bg-[#071525] px-3.5 py-1.5 font-mono text-xs font-extrabold text-cyan-200 shadow-[0_0_20px_rgba(6,182,212,0.4)] hover:border-cyan-300 hover:bg-cyan-500/20 hover:text-white active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+          >
+            <Gamepad2 className="h-4 w-4 text-cyan-300 shrink-0" aria-hidden="true" />
+            <span>Play $NXC Mini-App</span>
+          </a>
 
           <a
             href={NXC_DEXSCREENER_URL}
