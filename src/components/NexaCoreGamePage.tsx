@@ -1,12 +1,14 @@
 import {
   ArrowLeft,
+  Award,
   Check,
-  Clock,
   Copy,
+  Crown,
   ExternalLink,
-  Flame,
   Gift,
-  LineChart,
+  Loader2,
+  Medal,
+  RefreshCw,
   Share2,
   ShieldCheck,
   Sparkles,
@@ -16,12 +18,14 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
-import {
-  NXC_DEXSCREENER_URL,
-  NXC_TOKEN_ADDRESS,
-} from '../data/nexacoreData';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { NXC_DEXSCREENER_URL, NXC_TOKEN_ADDRESS } from '../data/nexacoreData';
 import { logUserActivity } from '../utils/activityLogger';
+import {
+  fetchTopLeaderboard,
+  LeaderboardPlayer,
+  syncPlayerScoreToSupabase,
+} from '../utils/supabaseLeaderboard';
 
 interface TelegramUser {
   id?: number;
@@ -77,10 +81,6 @@ interface PersistedNodeState {
   starterBonusClaimed: boolean;
   invitesSent: number;
   soundEnabled: boolean;
-  jackpotDeadlineAt: number;
-  jackpotEntries: number;
-  submittedBuyProofs: string[];
-  lastJackpotBuyer: string | null;
 }
 
 const STORAGE_KEY = 'nexacore_ai_node_game_v1';
@@ -90,41 +90,7 @@ const TAP_POINT_REWARD = 1;
 const TAP_ENERGY_COST = 1;
 const STARTER_BONUS_POINTS = 5000;
 const INVITE_BONUS_POINTS = 2500;
-const JACKPOT_DURATION_MS = 15 * 60 * 1000;
-const JACKPOT_POOL_NXC = 50000;
-const BUY_VERIFY_BONUS_POINTS = 10000;
-
-function extractValidSolanaBuyProof(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-
-  const base58SolanaRegex = /^[1-9A-HJ-NP-Za-km-z]{32,88}$/;
-  if (base58SolanaRegex.test(trimmed)) {
-    return trimmed;
-  }
-
-  try {
-    const parsedUrl = new URL(trimmed);
-    const segments = parsedUrl.pathname.split('/').filter(Boolean);
-    for (let i = segments.length - 1; i >= 0; i -= 1) {
-      if (base58SolanaRegex.test(segments[i])) {
-        return segments[i];
-      }
-    }
-  } catch {
-    const match = trimmed.match(/[1-9A-HJ-NP-Za-km-z]{32,88}/);
-    if (match) return match[0];
-  }
-
-  return null;
-}
-
-function formatCountdownMs(msRemaining: number): string {
-  const totalSeconds = Math.max(0, Math.ceil(msRemaining / 1000));
-  const mins = Math.floor(totalSeconds / 60);
-  const secs = totalSeconds % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
+const MINI_APP_BOT_LINK = 'https://t.me/controller02898964bot/play';
 
 interface SocialTaskItem {
   id: string;
@@ -174,10 +140,6 @@ function loadInitialGameState(): PersistedNodeState {
     starterBonusClaimed: false,
     invitesSent: 0,
     soundEnabled: true,
-    jackpotDeadlineAt: now + JACKPOT_DURATION_MS,
-    jackpotEntries: 0,
-    submittedBuyProofs: [],
-    lastJackpotBuyer: null,
   };
 
   if (typeof window === 'undefined') return defaults;
@@ -200,13 +162,6 @@ function loadInitialGameState(): PersistedNodeState {
       MAX_ENERGY,
       savedEnergy + elapsedSec * ENERGY_RECHARGE_PER_SEC
     );
-
-    const savedDeadline =
-      typeof parsed.jackpotDeadlineAt === 'number' &&
-      Number.isFinite(parsed.jackpotDeadlineAt) &&
-      parsed.jackpotDeadlineAt > now
-        ? parsed.jackpotDeadlineAt
-        : now + JACKPOT_DURATION_MS;
 
     return {
       points:
@@ -233,20 +188,6 @@ function loadInitialGameState(): PersistedNodeState {
           ? Math.floor(parsed.invitesSent)
           : 0,
       soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
-      jackpotDeadlineAt: savedDeadline,
-      jackpotEntries:
-        typeof parsed.jackpotEntries === 'number' &&
-        Number.isFinite(parsed.jackpotEntries) &&
-        parsed.jackpotEntries >= 0
-          ? Math.floor(parsed.jackpotEntries)
-          : 0,
-      submittedBuyProofs: Array.isArray(parsed.submittedBuyProofs)
-        ? parsed.submittedBuyProofs.filter((p): p is string => typeof p === 'string')
-        : [],
-      lastJackpotBuyer:
-        typeof parsed.lastJackpotBuyer === 'string' && parsed.lastJackpotBuyer.trim()
-          ? parsed.lastJackpotBuyer
-          : null,
     };
   } catch {
     return defaults;
@@ -255,20 +196,65 @@ function loadInitialGameState(): PersistedNodeState {
 
 export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps) {
   const [gameState, setGameState] = useState<PersistedNodeState>(() => loadInitialGameState());
-  const [activeTab, setActiveTab] = useState<'mine' | 'tasks' | 'buy'>('mine');
+  const [activeTab, setActiveTab] = useState<'mine' | 'leaderboard' | 'tasks'>('mine');
   const [tgUser, setTgUser] = useState<TelegramUser | null>(null);
   const [isTelegramContext, setIsTelegramContext] = useState(false);
   const [particles, setParticles] = useState<TapFloatingParticle[]>([]);
   const [isPressingTap, setIsPressingTap] = useState(false);
   const [caCopiedToast, setCaCopiedToast] = useState(false);
   const [rewardToast, setRewardToast] = useState<string | null>(null);
-  const [buyProofInput, setBuyProofInput] = useState('');
-  const [buyProofError, setBuyProofError] = useState<string | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Supabase Top 10 Global Leaderboard State
+  const [leaderboardPlayers, setLeaderboardPlayers] = useState<LeaderboardPlayer[]>([]);
+  const [playerRank, setPlayerRank] = useState<number | null>(null);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
+  const [leaderboardUpdatedAt, setLeaderboardUpdatedAt] = useState<string | null>(null);
 
   const particleIdRef = useRef(1);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const tapButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  const displayTelegramIdentity = tgUser?.username
+    ? `@${tgUser.username}`
+    : tgUser?.first_name
+    ? `${tgUser.first_name}${tgUser.last_name ? ` ${tgUser.last_name}` : ''}`
+    : 'Anonymous Node';
+
+  const playerSyncId = tgUser?.id ? String(tgUser.id) : undefined;
+
+  const refreshLeaderboard = useCallback(
+    async (syncFirst = false) => {
+      setLeaderboardLoading(true);
+      setLeaderboardError(null);
+      try {
+        if (syncFirst && (playerSyncId || tgUser?.username)) {
+          await syncPlayerScoreToSupabase({
+            playerId: playerSyncId,
+            username: displayTelegramIdentity,
+            points: gameState.points,
+          });
+        }
+        const result = await fetchTopLeaderboard({
+          playerId: playerSyncId,
+          username: displayTelegramIdentity,
+          points: gameState.points,
+        });
+        setLeaderboardPlayers(result.players);
+        setPlayerRank(result.currentPlayerRank);
+        setLeaderboardUpdatedAt(
+          new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        );
+      } catch (err) {
+        setLeaderboardError(
+          err instanceof Error ? err.message : 'Unable to fetch global rankings from Supabase.'
+        );
+      } finally {
+        setLeaderboardLoading(false);
+      }
+    },
+    [displayTelegramIdentity, gameState.points, playerSyncId, tgUser?.username]
+  );
 
   // Initialize Telegram WebApp SDK cleanly
   useEffect(() => {
@@ -282,7 +268,7 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
         tg.setHeaderColor?.('#06090F');
         tg.setBackgroundColor?.('#06090F');
       } catch {
-        // Ignore if running in mock or older client
+        // Ignore outside Telegram
       }
       if (tg.initDataUnsafe?.user) {
         setTgUser(tg.initDataUnsafe.user);
@@ -291,7 +277,8 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
 
     logUserActivity('Mini-App Opened', {
       route: '/game',
-      telegramUser: tg?.initDataUnsafe?.user?.username || tg?.initDataUnsafe?.user?.first_name || 'guest',
+      telegramUser:
+        tg?.initDataUnsafe?.user?.username || tg?.initDataUnsafe?.user?.first_name || 'guest',
     });
   }, []);
 
@@ -305,31 +292,43 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
     }
   }, [gameState]);
 
-  // Passive energy recharge (+2 energy/sec) & live 15:00 Last Buyer countdown ticker
+  // Passive energy recharge (+2 energy/sec up to 500/500)
   useEffect(() => {
     const interval = window.setInterval(() => {
-      const tickNow = Date.now();
-      setNowMs(tickNow);
       setGameState((prev) => {
-        const needsEnergyRecharge = prev.energy < prev.maxEnergy;
-        const needsTimerRoll = prev.jackpotDeadlineAt <= tickNow;
-        if (!needsEnergyRecharge && !needsTimerRoll) {
-          return prev;
-        }
+        if (prev.energy >= prev.maxEnergy) return prev;
         return {
           ...prev,
-          energy: needsEnergyRecharge
-            ? Math.min(prev.maxEnergy, prev.energy + ENERGY_RECHARGE_PER_SEC)
-            : prev.energy,
-          lastEnergyAt: needsEnergyRecharge ? tickNow : prev.lastEnergyAt,
-          jackpotDeadlineAt: needsTimerRoll
-            ? tickNow + JACKPOT_DURATION_MS
-            : prev.jackpotDeadlineAt,
+          energy: Math.min(prev.maxEnergy, prev.energy + ENERGY_RECHARGE_PER_SEC),
+          lastEnergyAt: Date.now(),
         };
       });
     }, 1000);
     return () => window.clearInterval(interval);
   }, []);
+
+  // Load & poll real-time Top 10 Global Leaderboard when Leaderboard tab is active (or on mount)
+  useEffect(() => {
+    void refreshLeaderboard(activeTab === 'leaderboard');
+    if (activeTab !== 'leaderboard') return;
+    const pollTimer = window.setInterval(() => {
+      void refreshLeaderboard(false);
+    }, 15000);
+    return () => window.clearInterval(pollTimer);
+  }, [activeTab, refreshLeaderboard]);
+
+  // Debounced score sync to Supabase while mining/playing
+  useEffect(() => {
+    if (!playerSyncId && !tgUser?.username) return;
+    const timer = window.setTimeout(() => {
+      void syncPlayerScoreToSupabase({
+        playerId: playerSyncId,
+        username: displayTelegramIdentity,
+        points: gameState.points,
+      });
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [displayTelegramIdentity, gameState.points, playerSyncId, tgUser?.username]);
 
   // Auto-clear toast banners
   useEffect(() => {
@@ -405,7 +404,6 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
 
     playCyberTapSound('tap');
 
-    // Calculate relative click position inside tap button for floating +1 NX badge
     const rect = tapButtonRef.current?.getBoundingClientRect();
     let x = 110;
     let y = 90;
@@ -453,7 +451,7 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
         starterBonusClaimed: true,
       };
     });
-    setRewardToast(`+${STARTER_BONUS_POINTS.toLocaleString()} NX Starter Bonus Credited!`);
+    setRewardToast(`+${STARTER_BONUS_POINTS.toLocaleString()} Points Starter Bonus Credited!`);
     logUserActivity('Mini-App Starter Bonus Claimed', { reward: STARTER_BONUS_POINTS });
   };
 
@@ -473,7 +471,7 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
         claimedTasks: [...prev.claimedTasks, task.id],
       };
     });
-    setRewardToast(`+${task.reward.toLocaleString()} NX earned for "${task.title}"`);
+    setRewardToast(`+${task.reward.toLocaleString()} Points earned for "${task.title}"`);
     logUserActivity('Mini-App Task Completed', { task: task.id, reward: task.reward });
   };
 
@@ -506,9 +504,9 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
   };
 
   const referralShareUrl = `https://t.me/share/url?url=${encodeURIComponent(
-    'https://nexacore-ten-omega.vercel.app/game'
+    MINI_APP_BOT_LINK
   )}&text=${encodeURIComponent(
-    'Mine $NXC Points on NexaCore AI Node! Tap to mine, complete quick tasks & scan crypto tokens free.'
+    'Join NexaCore AI Node and compete on the Global Leaderboard! Play now:'
   )}`;
 
   const handleInviteFriendClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -524,7 +522,7 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
       points: prev.points + INVITE_BONUS_POINTS,
       invitesSent: prev.invitesSent + 1,
     }));
-    setRewardToast(`+${INVITE_BONUS_POINTS.toLocaleString()} NX Invite Bonus Added!`);
+    setRewardToast(`+${INVITE_BONUS_POINTS.toLocaleString()} Points Invite Bonus Added!`);
     logUserActivity('Mini-App Invite Friend Clicked', {
       invitesSent: gameState.invitesSent + 1,
       reward: INVITE_BONUS_POINTS,
@@ -537,69 +535,10 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
     }
   };
 
-  const handleVerifyBuyJackpot = (e: React.FormEvent) => {
-    e.preventDefault();
-    setBuyProofError(null);
-
-    const proof = extractValidSolanaBuyProof(buyProofInput);
-    if (!proof) {
-      setBuyProofError(
-        'Paste a valid Solana transaction link (Solscan / Explorer) or wallet address.'
-      );
-      return;
-    }
-
-    if (gameState.submittedBuyProofs.includes(proof)) {
-      setBuyProofError('This Solana transaction or wallet address is already entered.');
-      return;
-    }
-
-    try {
-      window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('success');
-    } catch {
-      // Ignore outside Telegram
-    }
-    playCyberTapSound('reward');
-
-    const shortProof = `${proof.slice(0, 6)}...${proof.slice(-4)}`;
-    const buyerTag = tgUser?.username
-      ? `@${tgUser.username} (${shortProof})`
-      : shortProof;
-    const nextDeadline = Date.now() + JACKPOT_DURATION_MS;
-
-    setNowMs(Date.now());
-    setGameState((prev) => ({
-      ...prev,
-      points: prev.points + BUY_VERIFY_BONUS_POINTS,
-      jackpotEntries: prev.jackpotEntries + 1,
-      submittedBuyProofs: [proof, ...prev.submittedBuyProofs].slice(0, 25),
-      lastJackpotBuyer: buyerTag,
-      jackpotDeadlineAt: nextDeadline,
-    }));
-    setBuyProofInput('');
-    setRewardToast(
-      `+${BUY_VERIFY_BONUS_POINTS.toLocaleString()} NX Claimed! Entered 50,000 $NXC Jackpot & timer reset to 15:00.`
-    );
-    logUserActivity('Mini-App Jackpot Buy Verified', {
-      proof: shortProof,
-      bonus: BUY_VERIFY_BONUS_POINTS,
-      telegramUser: displayTelegramIdentity,
-    });
-  };
-
-  const jackpotRemainingMs = Math.max(0, gameState.jackpotDeadlineAt - nowMs);
-  const jackpotCountdownText = formatCountdownMs(jackpotRemainingMs);
-
   const energyPct = Math.max(0, Math.min(100, (gameState.energy / gameState.maxEnergy) * 100));
   const pendingTasksCount =
     SOCIAL_TASKS.filter((t) => !gameState.claimedTasks.includes(t.id)).length +
     (gameState.starterBonusClaimed ? 0 : 1);
-
-  const displayTelegramIdentity = tgUser?.username
-    ? `@${tgUser.username}`
-    : tgUser?.first_name
-    ? `${tgUser.first_name}${tgUser.last_name ? ` ${tgUser.last_name}` : ''}`
-    : 'Guest Node';
 
   const nodeTier =
     gameState.points >= 25000
@@ -608,9 +547,45 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
       ? 'Tier 2 · Neural Relay'
       : 'Tier 1 · Genesis Miner';
 
+  const getRankBadgeStyle = (rank: number) => {
+    if (rank === 1) {
+      return {
+        rowClass:
+          'border-amber-400/60 bg-gradient-to-r from-amber-500/15 via-[#0B121F] to-[#06090F] shadow-[0_0_24px_rgba(245,158,11,0.16)]',
+        badgeClass: 'border-amber-300/70 bg-amber-400/20 text-amber-200',
+        label: '#1 · GOLD',
+        Icon: Crown,
+      };
+    }
+    if (rank === 2) {
+      return {
+        rowClass:
+          'border-slate-300/45 bg-gradient-to-r from-slate-300/10 via-[#0B121F] to-[#06090F]',
+        badgeClass: 'border-slate-300/60 bg-slate-300/15 text-slate-100',
+        label: '#2 · SILVER',
+        Icon: Medal,
+      };
+    }
+    if (rank === 3) {
+      return {
+        rowClass:
+          'border-orange-400/45 bg-gradient-to-r from-orange-500/10 via-[#0B121F] to-[#06090F]',
+        badgeClass: 'border-orange-400/60 bg-orange-500/15 text-orange-200',
+        label: '#3 · BRONZE',
+        Icon: Award,
+      };
+    }
+    return {
+      rowClass: 'border-slate-800 bg-[#06090F]',
+      badgeClass: 'border-slate-700 bg-[#0B121F] text-slate-300',
+      label: `#${rank}`,
+      Icon: null,
+    };
+  };
+
   return (
     <div className="min-h-screen bg-[#06090F] text-slate-100 flex flex-col">
-      {/* Compact Sticky Mini-App Top Bar (under 15% mobile viewport height) */}
+      {/* Compact Sticky Mini-App Top Bar */}
       <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#06090F]/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -636,7 +611,7 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
 
           <div className="flex items-center gap-2 shrink-0">
             <span
-              className="font-mono text-xs font-semibold text-cyan-300 truncate max-w-[130px] sm:max-w-[200px]"
+              className="font-mono text-xs font-semibold text-cyan-300 truncate max-w-[140px] sm:max-w-[200px]"
               title={
                 tgUser
                   ? `Telegram User: ${displayTelegramIdentity}`
@@ -697,22 +672,25 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
                   {gameState.points.toLocaleString()}
                 </span>
                 <span className="font-mono text-base sm:text-lg font-extrabold text-cyan-400">
-                  NX
+                  PTS
                 </span>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-slate-400 tabular-nums">
               <span>
+                Global Rank:{' '}
+                <strong className="text-amber-300">
+                  {playerRank !== null ? `#${playerRank}` : 'Unranked'}
+                </strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
                 Taps: <strong className="text-slate-200">{gameState.totalTaps.toLocaleString()}</strong>
               </span>
               <span aria-hidden="true">·</span>
               <span>
                 Invites: <strong className="text-emerald-300">{gameState.invitesSent}</strong>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                Operator: <strong className="text-cyan-300">{displayTelegramIdentity}</strong>
               </span>
             </div>
           </div>
@@ -759,7 +737,7 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
           </div>
         </section>
 
-        {/* 3-Tab Switcher: Mine Node | Tasks | Buy & Jackpot */}
+        {/* 3-Tab Switcher: Mine Node | Leaderboard | Tasks */}
         <div
           role="tablist"
           aria-label="NexaCore AI Node Sections"
@@ -782,29 +760,29 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
           <button
             type="button"
             role="tab"
+            aria-selected={activeTab === 'leaderboard'}
+            onClick={() => setActiveTab('leaderboard')}
+            className={`min-h-[44px] rounded-lg px-2 sm:px-4 py-2 font-mono text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
+              activeTab === 'leaderboard'
+                ? 'bg-gradient-to-r from-amber-400 to-emerald-400 text-slate-950 shadow-sm'
+                : 'text-amber-300 hover:text-amber-200'
+            }`}
+          >
+            Leaderboard
+          </button>
+
+          <button
+            type="button"
+            role="tab"
             aria-selected={activeTab === 'tasks'}
             onClick={() => setActiveTab('tasks')}
-            className={`min-h-[44px] rounded-lg px-2 sm:px-4 py-2 font-mono text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+            className={`min-h-[44px] rounded-lg px-2 sm:px-4 py-2 font-mono text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
               activeTab === 'tasks'
                 ? 'bg-emerald-400 text-slate-950 shadow-sm'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
             Tasks {pendingTasksCount > 0 ? `(${pendingTasksCount})` : '· Done'}
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'buy'}
-            onClick={() => setActiveTab('buy')}
-            className={`min-h-[44px] rounded-lg px-2 sm:px-4 py-2 font-mono text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
-              activeTab === 'buy'
-                ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 shadow-sm'
-                : 'text-emerald-300 hover:text-emerald-200'
-            }`}
-          >
-            Buy &amp; Jackpot
           </button>
         </div>
 
@@ -817,7 +795,7 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
             >
               <div className="w-full flex items-center justify-between font-mono text-xs text-slate-400">
                 <span className="text-cyan-300 font-semibold">Core Tap Reactor</span>
-                <span className="tabular-nums">+{TAP_POINT_REWARD} NX / tap</span>
+                <span className="tabular-nums">+{TAP_POINT_REWARD} PT / tap</span>
               </div>
 
               {/* Central Glowing 'MINE $NXC' Button */}
@@ -885,7 +863,7 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
                       style={{ left: `${particle.x}px`, top: `${particle.y}px` }}
                       className="pointer-events-none absolute font-mono text-lg font-extrabold text-emerald-300 drop-shadow-[0_0_8px_rgba(16,185,129,0.85)] animate-tap-float"
                     >
-                      +{particle.amount} NX
+                      +{particle.amount}
                     </span>
                   ))}
                 </button>
@@ -895,9 +873,9 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
                 <div className="flex items-center justify-between font-mono text-xs text-slate-400">
                   <span className="inline-flex items-center gap-1.5 text-slate-200 font-semibold">
                     <Users className="h-3.5 w-3.5 text-cyan-400 shrink-0" aria-hidden="true" />
-                    <span>Grow the Node Network</span>
+                    <span>Climb the Leaderboard Together</span>
                   </span>
-                  <span className="text-emerald-300 font-bold tabular-nums">+2,500 NX / invite</span>
+                  <span className="text-emerald-300 font-bold tabular-nums">+2,500 Points</span>
                 </div>
 
                 <a
@@ -908,43 +886,65 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
                   className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-5 py-3 font-mono text-xs sm:text-sm font-extrabold text-slate-950 shadow-[0_0_24px_rgba(6,182,212,0.32)] hover:brightness-110 active:scale-[0.98] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
                 >
                   <Share2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Invite Friend (+2,500 NX)</span>
+                  <span>Invite Friend (+2,500 Points)</span>
                 </a>
               </div>
             </section>
 
-            {/* Quick Jackpot & Boost Card on Mine Tab */}
+            {/* Quick Global Leaderboard Snapshot on Mine Tab */}
             <aside className="lg:col-span-5 rounded-2xl border border-slate-800 bg-[#0B121F] p-5 sm:p-6 flex flex-col justify-between gap-5">
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-bold text-emerald-300">
-                    Live Last Buyer Jackpot
+                  <span className="font-mono text-xs font-bold text-amber-300">
+                    Top 10 Global Standings
                   </span>
-                  <span className="font-mono text-xs font-bold text-amber-300 tabular-nums">
-                    {jackpotCountdownText}
+                  <span className="font-mono text-xs font-bold text-cyan-300 tabular-nums">
+                    {playerRank !== null ? `Rank #${playerRank}` : 'Live Rankings'}
                   </span>
                 </div>
 
-                <div className="rounded-xl border border-emerald-500/35 bg-[#06090F] p-4 space-y-1.5">
-                  <div className="font-mono text-[11px] text-slate-400">Current Jackpot Pool</div>
-                  <div className="font-display text-2xl font-extrabold text-emerald-300 tabular-nums">
-                    {JACKPOT_POOL_NXC.toLocaleString()} $NXC
+                <div className="rounded-xl border border-slate-800 bg-[#06090F] p-4 space-y-2.5">
+                  <div className="flex items-center justify-between font-mono text-xs">
+                    <span className="text-slate-400">Your Score</span>
+                    <strong className="text-white tabular-nums">
+                      {gameState.points.toLocaleString()} Points
+                    </strong>
                   </div>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    Verify your Solana $NXC buy to earn +10,000 NX bonus points and take the Last
-                    Buyer spot before the 15:00 timer hits zero.
-                  </p>
+
+                  {leaderboardPlayers.length > 0 ? (
+                    <div className="space-y-1.5 border-t border-slate-800/80 pt-2.5">
+                      {leaderboardPlayers.slice(0, 3).map((player, index) => (
+                        <div
+                          key={`${player.id}-${index}`}
+                          className="flex items-center justify-between gap-2 font-mono text-xs"
+                        >
+                          <span className="truncate text-slate-200">
+                            <strong className="text-amber-300 mr-1.5">#{index + 1}</strong>
+                            {player.username || 'Anonymous Node'}
+                          </span>
+                          <span className="text-emerald-300 font-bold tabular-nums shrink-0">
+                            {player.points.toLocaleString()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      Mine points, complete social tasks, and invite friends to climb into the
+                      Top 10 Global Leaderboard.
+                    </p>
+                  )}
                 </div>
               </div>
 
               <div className="space-y-2.5">
                 <button
                   type="button"
-                  onClick={() => setActiveTab('buy')}
-                  className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-emerald-400/70 bg-emerald-500/15 px-4 py-2.5 font-mono text-xs font-extrabold text-emerald-200 hover:bg-emerald-500/25 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+                  onClick={() => setActiveTab('leaderboard')}
+                  className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-amber-400/70 bg-amber-500/15 px-4 py-2.5 font-mono text-xs font-extrabold text-amber-200 hover:bg-amber-500/25 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                 >
                   <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Open Buy &amp; Jackpot (+10,000 NX)</span>
+                  <span>View Top 10 Leaderboard</span>
                 </button>
 
                 <button
@@ -953,14 +953,202 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
                   className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-[#06090F] px-4 py-2 font-mono text-xs font-bold text-slate-200 hover:border-cyan-400/50 hover:text-cyan-200 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <Gift className="h-4 w-4 text-cyan-300 shrink-0" aria-hidden="true" />
-                  <span>Earn Free NX via Tasks</span>
+                  <span>Earn Bonus Points via Tasks</span>
                 </button>
               </div>
             </aside>
           </div>
         )}
 
-        {/* TAB 2: SOCIAL & TOKEN TASKS */}
+        {/* TAB 2: TOP 10 GLOBAL LEADERBOARD (POWERED BY SUPABASE) */}
+        {activeTab === 'leaderboard' && (
+          <section
+            aria-label="Top 10 Global Leaderboard"
+            className="rounded-2xl border border-slate-800 bg-[#0B121F] p-5 sm:p-6 space-y-5 animate-reveal"
+          >
+            {/* Current Player Rank & Points Banner + Refresh Rankings Button */}
+            <div className="rounded-xl border border-cyan-500/40 bg-[#06090F] p-4 sm:p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-slate-400">
+                  <span className="text-cyan-300 font-bold">Your Current Standing</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{displayTelegramIdentity}</span>
+                </div>
+                <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
+                  <div>
+                    <span className="font-mono text-xs text-slate-400 mr-2">Rank</span>
+                    <span className="font-display text-2xl sm:text-3xl font-extrabold text-amber-300 tabular-nums">
+                      {playerRank !== null ? `#${playerRank}` : 'Unranked'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="font-mono text-xs text-slate-400 mr-2">Total Points</span>
+                    <span className="font-display text-2xl sm:text-3xl font-extrabold text-white tabular-nums">
+                      {gameState.points.toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:items-end gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={leaderboardLoading}
+                  onClick={() => void refreshLeaderboard(true)}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-cyan-500 px-4 py-2 font-mono text-xs font-extrabold text-slate-950 hover:bg-cyan-400 disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 shrink-0 ${leaderboardLoading ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>{leaderboardLoading ? 'Refreshing...' : 'Refresh Rankings'}</span>
+                </button>
+                {leaderboardUpdatedAt && (
+                  <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                    Updated {leaderboardUpdatedAt}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Leaderboard Header */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-500/15 text-amber-300 shrink-0">
+                  <Trophy className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="font-display text-lg sm:text-xl font-bold text-white">
+                    Top 10 Global Leaderboard
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Real-time standings ordered by total mined &amp; earned points.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Error State */}
+            {leaderboardError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-500/40 bg-rose-950/20 px-4 py-3 text-xs sm:text-sm text-rose-200 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <span>{leaderboardError}</span>
+                <button
+                  type="button"
+                  onClick={() => void refreshLeaderboard(true)}
+                  className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-rose-400/50 px-3 py-1 font-mono text-xs font-bold text-rose-100 hover:bg-rose-500/20 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {/* Loading State */}
+            {leaderboardLoading && leaderboardPlayers.length === 0 && (
+              <div className="space-y-2.5 py-2">
+                <div className="inline-flex items-center gap-2 font-mono text-xs text-cyan-300">
+                  <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
+                  <span>Loading Top 10 players...</span>
+                </div>
+                {Array.from({ length: 5 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="h-14 w-full rounded-xl border border-slate-800 bg-[#06090F] animate-pulse"
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* Empty State */}
+            {!leaderboardLoading && !leaderboardError && leaderboardPlayers.length === 0 && (
+              <div className="rounded-xl border border-slate-800 bg-[#06090F] px-4 py-8 text-center space-y-2">
+                <Trophy className="h-8 w-8 text-slate-600 mx-auto" aria-hidden="true" />
+                <div className="font-display text-base font-bold text-white">
+                  No Players Ranked Yet
+                </div>
+                <p className="text-xs text-slate-400">
+                  Start mining points or complete tasks to claim the #1 Gold rank!
+                </p>
+              </div>
+            )}
+
+            {/* Top 10 Players List */}
+            {leaderboardPlayers.length > 0 && (
+              <div className="space-y-2">
+                {leaderboardPlayers.slice(0, 10).map((player, index) => {
+                  const rank = index + 1;
+                  const style = getRankBadgeStyle(rank);
+                  const BadgeIcon = style.Icon;
+                  const displayName = player.username.trim() || 'Anonymous Node';
+                  const isCurrentUser =
+                    (playerSyncId &&
+                      (String(player.id) === playerSyncId ||
+                        String(player.telegram_id) === playerSyncId)) ||
+                    (displayName !== 'Anonymous Node' &&
+                      displayName.toLowerCase() === displayTelegramIdentity.toLowerCase());
+
+                  return (
+                    <div
+                      key={`${player.id}-${rank}`}
+                      className={`flex min-h-[58px] items-center justify-between gap-3 rounded-xl border px-3.5 sm:px-4 py-2.5 transition-colors ${
+                        style.rowClass
+                      } ${isCurrentUser ? 'ring-1 ring-cyan-400/60' : ''}`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className={`inline-flex min-w-[78px] sm:min-w-[88px] items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] font-extrabold tabular-nums shrink-0 ${style.badgeClass}`}
+                        >
+                          {BadgeIcon && <BadgeIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                          <span>{style.label}</span>
+                        </span>
+
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate text-sm font-bold text-white">
+                              {displayName}
+                            </span>
+                            {isCurrentUser && (
+                              <span className="font-mono text-[10px] font-extrabold text-cyan-300 shrink-0">
+                                (You)
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0 font-mono tabular-nums">
+                        <span className="text-sm sm:text-base font-extrabold text-emerald-300">
+                          {player.points.toLocaleString()}
+                        </span>
+                        <span className="ml-1.5 text-[11px] font-semibold text-slate-400">
+                          PTS
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Invite CTA inside Leaderboard to help players climb */}
+            <div className="border-t border-slate-800 pt-4">
+              <a
+                href={referralShareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={handleInviteFriendClick}
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-5 py-3 font-mono text-xs sm:text-sm font-extrabold text-slate-950 shadow-[0_0_24px_rgba(6,182,212,0.3)] hover:brightness-110 active:scale-[0.98] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+              >
+                <Share2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Invite Friend (+2,500 Points)</span>
+              </a>
+            </div>
+          </section>
+        )}
+
+        {/* TAB 3: SOCIAL & TOKEN TASKS */}
         {activeTab === 'tasks' && (
           <section
             aria-label="Social and Token Tasks"
@@ -972,11 +1160,12 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
                   Social &amp; Token Tasks
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Instant NX rewards credited as soon as you complete each action.
+                  Instant points credited as soon as you complete each action to climb the
+                  leaderboard.
                 </p>
               </div>
               <span className="font-mono text-xs font-bold text-emerald-300 shrink-0 tabular-nums">
-                +12,000 NX Available
+                +12,000 Points Available
               </span>
             </div>
 
@@ -1018,7 +1207,7 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
                             isDone ? 'text-emerald-300' : 'text-cyan-300'
                           }`}
                         >
-                          {isDone ? 'Claimed' : `+${task.reward.toLocaleString()} NX`}
+                          {isDone ? 'Claimed' : `+${task.reward.toLocaleString()} PTS`}
                         </span>
                         {isDone ? (
                           <Check className="h-4 w-4 text-emerald-300 shrink-0" aria-hidden="true" />
@@ -1043,7 +1232,7 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
                         Instant Node Starter Drop
                       </div>
                       <div className="font-mono text-xs text-emerald-300 font-semibold tabular-nums">
-                        +5,000 NX Instant Points Reward
+                        +5,000 Instant Points Reward
                       </div>
                     </div>
                   </div>
@@ -1061,12 +1250,12 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
                     {gameState.starterBonusClaimed ? (
                       <>
                         <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>Claimed +5,000 NX</span>
+                        <span>Claimed +5,000 Points</span>
                       </>
                     ) : (
                       <>
                         <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>Claim +5,000 NX</span>
+                        <span>Claim +5,000 Points</span>
                       </>
                     )}
                   </button>
@@ -1119,189 +1308,11 @@ export default function NexaCoreGamePage({ onBackToHome }: NexaCoreGamePageProps
                   className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-5 py-3 font-mono text-xs font-extrabold text-slate-950 shadow-[0_0_24px_rgba(6,182,212,0.3)] hover:brightness-110 active:scale-[0.98] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
                 >
                   <Share2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Invite Friend (+2,500 NX)</span>
+                  <span>Invite Friend (+2,500 Points)</span>
                 </a>
               </div>
             </div>
           </section>
-        )}
-
-        {/* TAB 3: BUY & JACKPOT */}
-        {activeTab === 'buy' && (
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start animate-reveal">
-            {/* Direct Buy $NXC Box */}
-            <section
-              aria-label="Direct Buy $NXC"
-              className="lg:col-span-5 rounded-2xl border border-emerald-500/35 bg-[#0B121F] p-5 sm:p-6 space-y-4"
-            >
-              <div className="space-y-1">
-                <div className="font-mono text-xs font-bold text-emerald-300">
-                  Direct Solana Swap &amp; Chart
-                </div>
-                <h2 className="font-display text-lg sm:text-xl font-bold text-white">
-                  Buy $NXC &amp; Join the Jackpot
-                </h2>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Swap SOL directly into $NXC on Jupiter / Raydium, then paste your transaction
-                  or wallet below to claim +10,000 NX and take the Last Buyer lead.
-                </p>
-              </div>
-
-              {/* Prominent Green Glowing BUY $NXC Button + View Live Chart */}
-              <div className="space-y-3 pt-1">
-                <a
-                  href="https://jup.ag"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() =>
-                    logUserActivity('Mini-App Buy $NXC Jupiter Clicked', {
-                      token: 'NXC',
-                      address: NXC_TOKEN_ADDRESS,
-                    })
-                  }
-                  className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 via-emerald-300 to-cyan-400 px-5 py-3.5 font-mono text-xs sm:text-sm font-extrabold text-slate-950 shadow-[0_0_32px_rgba(16,185,129,0.5)] hover:brightness-110 active:scale-[0.98] transition-all text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
-                >
-                  <Flame className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>BUY $NXC ON JUPITER / RAYDIUM</span>
-                  <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
-                </a>
-
-                <a
-                  href="https://dexscreener.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() =>
-                    logUserActivity('Mini-App View Live Chart Clicked', {
-                      token: 'NXC',
-                      address: NXC_TOKEN_ADDRESS,
-                    })
-                  }
-                  className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-cyan-500/45 bg-[#06090F] px-4 py-2.5 font-mono text-xs font-bold text-cyan-200 hover:border-cyan-400 hover:bg-cyan-500/10 active:scale-[0.98] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-                >
-                  <LineChart className="h-4 w-4 text-cyan-300 shrink-0" aria-hidden="true" />
-                  <span>View Live Chart</span>
-                  <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                </a>
-              </div>
-
-              <div className="rounded-xl border border-slate-800 bg-[#06090F] p-3.5 space-y-2">
-                <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
-                  <span className="text-slate-400">$NXC Mint Address</span>
-                  {caCopiedToast && (
-                    <span className="inline-flex items-center gap-1 font-bold text-emerald-300">
-                      <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      Copied!
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <code className="flex-1 truncate font-mono text-[11px] text-slate-300 select-all">
-                    {NXC_TOKEN_ADDRESS}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyNxcAddress()}
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-700 bg-[#0B121F] px-2.5 py-1 font-mono text-[11px] font-bold text-cyan-300 hover:border-cyan-400/60 cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-                  >
-                    <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span>{caCopiedToast ? 'Copied!' : 'Copy'}</span>
-                  </button>
-                </div>
-              </div>
-            </section>
-
-            {/* Live Last Buyer Jackpot Box */}
-            <section
-              aria-label="Live Last Buyer Jackpot"
-              className="lg:col-span-7 rounded-2xl border border-slate-800 bg-[#0B121F] p-5 sm:p-6 space-y-5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-500/15 text-amber-300 shrink-0">
-                    <Trophy className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <h2 className="font-display text-lg sm:text-xl font-bold text-white">
-                      Live Last Buyer Jackpot
-                    </h2>
-                    <div className="font-mono text-xs font-bold text-emerald-300 tabular-nums">
-                      Current Jackpot Pool: 50,000 $NXC
-                    </div>
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-amber-400/40 bg-[#06090F] px-3.5 py-2 text-right">
-                  <div className="flex items-center justify-end gap-1 font-mono text-[10px] text-slate-400">
-                    <Clock className="h-3 w-3 text-amber-300 shrink-0" aria-hidden="true" />
-                    <span>Round Timer</span>
-                  </div>
-                  <div className="font-mono text-xl font-extrabold text-amber-300 tabular-nums">
-                    {jackpotCountdownText}
-                  </div>
-                </div>
-              </div>
-
-              {/* Round Metrics Row */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-slate-800 bg-[#06090F] px-4 py-3">
-                  <div className="font-mono text-[11px] text-slate-400">Jackpot Status</div>
-                  <div className="mt-0.5 font-mono text-sm font-extrabold text-emerald-300 tabular-nums">
-                    Current Jackpot Pool: 50,000 $NXC
-                  </div>
-                </div>
-                <div className="rounded-xl border border-slate-800 bg-[#06090F] px-4 py-3">
-                  <div className="font-mono text-[11px] text-slate-400">Last Verified Buyer</div>
-                  <div className="mt-0.5 font-mono text-sm font-bold text-cyan-300 truncate tabular-nums">
-                    {gameState.lastJackpotBuyer || 'Awaiting next verified buyer'}
-                  </div>
-                </div>
-              </div>
-
-              {/* Verify My Buy (+10,000 NX Bonus) Form */}
-              <form
-                onSubmit={handleVerifyBuyJackpot}
-                className="rounded-xl border border-cyan-500/35 bg-[#06090F] p-4 space-y-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label
-                    htmlFor="verify-buy-proof"
-                    className="font-display text-sm font-bold text-white"
-                  >
-                    Verify My Buy (+10,000 NX Bonus)
-                  </label>
-                  <span className="font-mono text-[11px] font-bold text-emerald-300 tabular-nums">
-                    Your Entries: {gameState.jackpotEntries}
-                  </span>
-                </div>
-
-                <input
-                  id="verify-buy-proof"
-                  type="text"
-                  value={buyProofInput}
-                  onChange={(e) => {
-                    setBuyProofInput(e.target.value);
-                    if (buyProofError) setBuyProofError(null);
-                  }}
-                  placeholder="Paste Solana transaction link (Solscan) or wallet address..."
-                  className="w-full min-h-[46px] rounded-xl border border-slate-700 bg-[#0B121F] px-3.5 py-2.5 font-mono text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400"
-                />
-
-                {buyProofError && (
-                  <p className="font-mono text-xs text-rose-300" role="alert">
-                    {buyProofError}
-                  </p>
-                )}
-
-                <button
-                  type="submit"
-                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-5 py-3 font-mono text-xs sm:text-sm font-extrabold text-slate-950 shadow-[0_0_24px_rgba(6,182,212,0.3)] hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
-                >
-                  <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Verify My Buy (+10,000 NX Bonus)</span>
-                </button>
-              </form>
-            </section>
-          </div>
         )}
       </main>
     </div>

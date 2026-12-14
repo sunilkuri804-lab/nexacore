@@ -12,10 +12,12 @@
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
+    "@solana/spl-token": "^0.4.15",
     "@solana/web3.js": "^3.2.1",
     "@tailwindcss/vite": "^4.3.3",
     "@vercel/analytics": "^2.0.1",
     "@vitejs/plugin-react": "^6.1.1",
+    "bs58": "^6.0.0",
     "buffer": "^6.0.3",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
